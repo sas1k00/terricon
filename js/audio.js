@@ -1,0 +1,195 @@
+// All audio is synthesised with WebAudio: zero asset files, zero licensing issues.
+let ac = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
+let muted = false;
+try { muted = localStorage.getItem('nsn_muted') === '1'; } catch (e) { /* ignore */ }
+
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function f(name) {
+  const m = name.match(/^([A-G])([#b]?)(\d)$/);
+  const n = SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  return 440 * Math.pow(2, (12 * (parseInt(m[3], 10) + 1) + n - 69) / 12);
+}
+
+function init() {
+  if (ac) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ac = new AC();
+  master = ac.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ac.destination);
+  musicBus = ac.createGain(); musicBus.gain.value = 0.32; musicBus.connect(master);
+  sfxBus = ac.createGain(); sfxBus.gain.value = 0.75; sfxBus.connect(master);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+
+function tone(freq, dur, o = {}) {
+  if (!ac) return;
+  const t0 = o.when != null ? o.when : ac.currentTime;
+  const osc = ac.createOscillator(), g = ac.createGain();
+  osc.type = o.type || 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  if (o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.slide), t0 + dur);
+  const v = o.vol != null ? o.vol : 0.3;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(v, t0 + (o.attack || 0.006));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  let node = osc;
+  if (o.lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = o.lp; osc.connect(fl); node = fl; }
+  node.connect(g); g.connect(o.bus || sfxBus);
+  osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+
+function noise(dur, o = {}) {
+  if (!ac) return;
+  const t0 = o.when != null ? o.when : ac.currentTime;
+  const src = ac.createBufferSource(); src.buffer = noiseBuf;
+  src.loop = true;
+  const fl = ac.createBiquadFilter(); fl.type = o.filter || 'bandpass'; fl.frequency.value = o.freq || 1000; fl.Q.value = o.q || 0.8;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(o.vol != null ? o.vol : 0.2, t0 + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(fl); fl.connect(g); g.connect(o.bus || sfxBus);
+  src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.03);
+}
+
+// ---------------------------------------------------------------- music
+// Jingle Bells (public domain, 1857) as the chorus; menu is an original dombra-style gallop.
+const JINGLE = [
+  ['E4', 2], ['E4', 2], ['E4', 4],
+  ['E4', 2], ['E4', 2], ['E4', 4],
+  ['E4', 2], ['G4', 2], ['C4', 3], ['D4', 1],
+  ['E4', 8],
+  ['F4', 2], ['F4', 2], ['F4', 3], ['F4', 1],
+  ['F4', 2], ['E4', 2], ['E4', 2], ['E4', 1], ['E4', 1],
+  ['E4', 2], ['D4', 2], ['D4', 2], ['E4', 2],
+  ['D4', 4], ['G4', 4],
+];
+const JINGLE_BASS = ['C2', 'C2', 'C2', 'C2', 'F2', 'C2', 'G2', 'G2'];
+const jingleMel = [];
+{ let s = 0; for (const [n, l] of JINGLE) { jingleMel[s] = [f(n), l]; s += l; } }
+
+const KUY = [
+  'D4 . D4 F4 . D4 F4 G4 A4 . A4 G4 . F4 D4 .',
+  'D4 . D4 F4 . D4 F4 G4 A4 . C5 A4 . G4 F4 .',
+  'G4 . G4 A4 . G4 A4 C5 D5 . C5 A4 . G4 F4 .',
+  'F4 . G4 F4 . D4 F4 D4 C4 . D4 . . . . .',
+].join(' ').split(' ');
+
+function pluck(freq, when, bus, vol = 0.45) {
+  tone(freq, 0.38, { type: 'triangle', vol, when, bus, lp: 2600 });
+  tone(freq * 2, 0.18, { type: 'sine', vol: vol * 0.25, when, bus });
+}
+
+const TRACKS = {
+  menu: {
+    stepDur: 0.115,
+    play(step, when) {
+      const n = KUY[step % KUY.length];
+      if (n !== '.') pluck(f(n), when, musicBus);
+      if (step % 16 === 0) tone(f('D3'), 16 * 0.115, { type: 'sine', vol: 0.16, when, bus: musicBus, attack: 0.4 });
+      if (step % 4 === 0) tone(f('D2'), 0.2, { type: 'sine', vol: 0.3, when, bus: musicBus });
+    },
+  },
+  jingle: {
+    stepDur: 0.2,
+    play(step, when, dur) {
+      const s = step % 64;
+      const m = jingleMel[s];
+      if (m) {
+        tone(m[0], m[1] * dur * 0.92, { type: 'triangle', vol: 0.5, when, bus: musicBus });
+        tone(m[0] * 2, m[1] * dur * 0.5, { type: 'sine', vol: 0.12, when, bus: musicBus });
+      }
+      if (s % 4 === 0) tone(f(JINGLE_BASS[Math.floor(s / 8)]), 0.38, { type: 'triangle', vol: 0.45, when, bus: musicBus });
+      noise(0.04, { filter: 'highpass', freq: 7000, vol: 0.05, when, bus: musicBus });
+    },
+  },
+  jingle2: { // same tune, faster, with a drone for a gritty "coal district" feel
+    stepDur: 0.165,
+    play(step, when, dur) {
+      TRACKS.jingle.play(step, when, dur);
+      if (step % 8 === 0) tone(f('A1'), 8 * dur, { type: 'sine', vol: 0.12, when, bus: musicBus, attack: 0.3 });
+    },
+  },
+  boss: {
+    stepDur: 0.15,
+    play(step, when) {
+      const roots = ['A2', 'C3', 'G2', 'E2'];
+      const s = step % 32;
+      const root = roots[Math.floor(s / 8)];
+      tone(f(root), 0.16, { type: 'sawtooth', vol: 0.28, when, bus: musicBus, lp: 700 });
+      if (s % 8 === 0) {
+        tone(f(root) * 4, 0.5, { type: 'square', vol: 0.07, when, bus: musicBus, lp: 1500 });
+        tone(f(root) * 5, 0.5, { type: 'square', vol: 0.05, when, bus: musicBus, lp: 1500 });
+      }
+      if (s % 4 === 2) noise(0.05, { filter: 'highpass', freq: 5000, vol: 0.08, when, bus: musicBus });
+      if (s % 8 === 4) noise(0.12, { filter: 'lowpass', freq: 300, vol: 0.3, when, bus: musicBus });
+    },
+  },
+};
+
+let trackName = null, track = null, timer = null, nextTime = 0, stepN = 0;
+function schedule() {
+  if (!ac || !track) return;
+  while (nextTime < ac.currentTime + 0.4) {
+    track.play(stepN, nextTime, track.stepDur);
+    stepN++; nextTime += track.stepDur;
+  }
+}
+function playMusic(name) {
+  if (!ac || trackName === name) return;
+  stopMusic();
+  trackName = name; track = TRACKS[name]; stepN = 0; nextTime = ac.currentTime + 0.12;
+  timer = setInterval(schedule, 80);
+}
+function stopMusic() { if (timer) clearInterval(timer); timer = null; track = null; trackName = null; }
+
+// ---------------------------------------------------------------- sfx
+const last = {};
+const gate = (name, ms) => { const n = performance.now(); if (last[name] && n - last[name] < ms) return false; last[name] = n; return true; };
+
+const sfx = {
+  click() { tone(620, 0.06, { type: 'square', vol: 0.12 }); },
+  rollStart() { noise(0.1, { freq: 500, vol: 0.2 }); },
+  rollStep(m) { noise(0.08, { freq: 500 + m * 160, vol: 0.22 }); tone(180 + m * 40, 0.06, { type: 'sine', vol: 0.08 }); },
+  place() { tone(150, 0.2, { slide: 55, vol: 0.55 }); noise(0.14, { filter: 'lowpass', freq: 500, vol: 0.3 }); },
+  trap() { noise(0.2, { freq: 900, vol: 0.25 }); tone(300, 0.15, { slide: 120, vol: 0.2 }); },
+  repack() { noise(0.1, { freq: 800, vol: 0.2 }); tone(300, 0.12, { slide: 480, vol: 0.2 }); },
+  throw() { if (!gate('throw', 60)) return; noise(0.05, { filter: 'highpass', freq: 3500, vol: 0.1 }); tone(520, 0.06, { slide: 300, vol: 0.06 }); },
+  hit() { if (!gate('hit', 40)) return; noise(0.05, { freq: 1300, vol: 0.16 }); },
+  kill() {
+    if (!gate('kill', 50)) return;
+    const t0 = ac ? ac.currentTime : 0;
+    tone(900, 0.08, { slide: 1500, vol: 0.14, when: t0 });
+    tone(1500, 0.1, { slide: 700, vol: 0.14, when: t0 + 0.07 });
+  },
+  slip() { if (!gate('slip', 120)) return; tone(1800, 0.25, { slide: 350, vol: 0.14 }); },
+  leak() { tone(240, 0.45, { slide: 100, type: 'sawtooth', vol: 0.25, lp: 900 }); },
+  melt() { if (!gate('melt', 200)) return; noise(0.3, { filter: 'highpass', freq: 3200, vol: 0.14 }); },
+  crack() { noise(0.16, { filter: 'lowpass', freq: 3000, vol: 0.6 }); tone(130, 0.35, { slide: 45, type: 'square', vol: 0.35 }); },
+  wave() { tone(220, 0.35, { type: 'sawtooth', vol: 0.16, lp: 1200 }); tone(330, 0.35, { type: 'sawtooth', vol: 0.12, lp: 1200 }); },
+  boss() { tone(110, 0.9, { type: 'sawtooth', vol: 0.3, lp: 600, slide: 80 }); noise(0.6, { filter: 'lowpass', freq: 400, vol: 0.4 }); },
+  win() {
+    if (!ac) return; const t0 = ac.currentTime;
+    ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => tone(f(n), 0.3, { type: 'triangle', vol: 0.3, when: t0 + i * 0.13 }));
+  },
+  lose() {
+    if (!ac) return; const t0 = ac.currentTime;
+    ['A3', 'F3', 'D3'].forEach((n, i) => tone(f(n), 0.4, { type: 'sawtooth', vol: 0.2, lp: 900, when: t0 + i * 0.22 }));
+  },
+  deny() { tone(160, 0.12, { type: 'square', vol: 0.12 }); },
+};
+
+export const audio = {
+  init,
+  resume() { init(); if (ac && ac.state === 'suspended') ac.resume(); },
+  isMuted: () => muted,
+  setMuted(m) {
+    muted = m;
+    try { localStorage.setItem('nsn_muted', m ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (master) master.gain.value = m ? 0 : 0.9;
+  },
+  playMusic, stopMusic, sfx,
+  get ready() { return !!ac; },
+};

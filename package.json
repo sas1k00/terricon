@@ -1,0 +1,11 @@
+{
+  "name": "nutcracker-snow-night",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Nutcracker: Snow Night - a snow-powered tower defense for the Christmas game jam",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node tests/sim.mjs --check"
+  }
+}

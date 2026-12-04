@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#08142a">
+  <title>Щелкунчик: Снежная ночь</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="stat"><span data-i18n="hud_lives">Ёлка</span><b id="v-lives">10</b></div>
+    <div class="stat"><span data-i18n="hud_wave">Волна</span><b id="v-wave">0/5</b></div>
+    <div class="stat"><span data-i18n="hud_score">Очки</span><b id="v-score">0</b></div>
+    <div class="spacer"></div>
+    <button id="btn-mute" class="icon" aria-label="sound">🔊</button>
+    <button id="btn-pause" class="icon" aria-label="pause">⏸</button>
+  </div>
+
+  <div id="stage">
+    <canvas id="cv"></canvas>
+
+    <section id="screen-start" class="screen">
+      <div class="card">
+        <div class="langs" id="langs-start">
+          <button data-lang="kk">ҚАЗ</button><button data-lang="ru">РУС</button><button data-lang="en">ENG</button>
+        </div>
+        <h1 data-i18n="title">Щелкунчик: Снежная ночь</h1>
+        <p class="tag" data-i18n="tagline">Снег решает всё</p>
+        <button id="btn-play" class="big" data-i18n="play">Играть</button>
+        <p class="controls" data-i18n="controls"></p>
+        <p class="best"><span data-i18n="best">Рекорд</span>: <b id="v-best">0</b></p>
+        <p class="foot" data-i18n="footer"></p>
+      </div>
+    </section>
+
+    <section id="screen-intro" class="screen hidden">
+      <div class="card">
+        <p class="kicker" id="intro-kicker"></p>
+        <h2 id="intro-title"></h2>
+        <p id="intro-story"></p>
+        <button id="btn-go" class="big" data-i18n="go">В бой!</button>
+      </div>
+    </section>
+
+    <section id="screen-pause" class="screen hidden">
+      <div class="card">
+        <h2 data-i18n="paused">Пауза</h2>
+        <button id="btn-resume" class="big" data-i18n="resume">Продолжить</button>
+        <button id="btn-pause-menu" class="ghost" data-i18n="res_menu">В меню</button>
+      </div>
+    </section>
+
+    <section id="screen-result" class="screen hidden">
+      <div class="card">
+        <h2 id="res-title"></h2>
+        <div class="scores">
+          <div><span data-i18n="res_level">Очки уровня</span><b id="res-level">0</b></div>
+          <div><span data-i18n="res_total">Всего очков</span><b id="res-total">0</b></div>
+        </div>
+        <div id="res-top-wrap"><h3 data-i18n="res_top">Лучшие результаты</h3><ol id="res-top"></ol></div>
+        <div class="row">
+          <button id="btn-res-main" class="big"></button>
+          <button id="btn-res-menu" class="ghost" data-i18n="res_menu">В меню</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="bar">
+    <div id="hint"></div>
+    <div id="controls">
+      <span id="next-wave"></span>
+      <button id="btn-send" class="pill" data-i18n="send">Позвать сразу</button>
+      <button id="btn-crack" class="pill gold"><span id="crack-fill"></span><span data-i18n="crack">Щёлк!</span></button>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
