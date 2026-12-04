@@ -9,7 +9,14 @@ A snow-powered tower defense for the **Terricon Valley Christmas game jam**.
 
 > Кратко (RU): браузерная tower defense. Снег — единственный ресурс и оружие: катаешь снежный ком по клеткам, отпускаешь — получается снеговик; чем длиннее путь кома, тем сильнее снеговик. Печки на карагандинском угле и мыши-шахтёры топят снеговиков. Три уровня, босс — Мышиный король. Языки: қазақша / русский / English.
 
-## How to play
+## Second prototype: Snow Avalanche (`pov/`) — feel test
+
+First-person view from the top of a snowy **terricon**: hold to pack a snowball (longer = bigger), aim with the mouse or finger, release —
+the ball rolls downhill, **grows on fresh snow, shrinks on bare coal**, and bowls over mice climbing to the tree. Torch mice melt the slope,
+shield mice (pot lids) only fall to big balls, the Mouse King arrives at 23:59:12. Survive until the midnight bell (2 minutes).
+Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. Open `/pov/` on the same server.
+
+## How to play (tower defense prototype)
 
 | Action | Mouse / touch |
 |---|---|

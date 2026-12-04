@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0a1730">
+  <title>Snow Avalanche — feel test</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3C/svg%3E">
+  <style>
+    :root { --gold: #f2b84b; --panel: rgba(9, 20, 42, .9); --cream: #f6efe0; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1730; color: var(--cream);
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #cv { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; touch-action: none; cursor: crosshair; }
+    #ov { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 10, 24, .45); padding: 12px; }
+    #ov.hidden { display: none; }
+    .card { width: min(94vw, 520px); max-height: 96dvh; overflow: auto; text-align: center; background: var(--panel); border: 2px solid var(--gold);
+      border-radius: 18px; padding: clamp(12px, 3vw, 24px); box-shadow: 0 0 40px rgba(242, 184, 75, .25); }
+    h1 { margin: 4px 0; font-size: clamp(26px, 6vw, 42px); color: var(--gold); text-shadow: 0 3px 0 #7a1020; }
+    h2 { margin: 4px 0 8px; font-size: clamp(22px, 5vw, 32px); color: var(--gold); }
+    p { margin: 6px 0; line-height: 1.35; font-size: clamp(13px, 2.6vw, 16px); }
+    ul { text-align: left; margin: 8px auto; padding-left: 20px; max-width: 420px; font-size: clamp(13px, 2.5vw, 15px); line-height: 1.4; }
+    .tag { opacity: .6; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+    button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+    .big { margin: 10px 6px 4px; padding: 12px 40px; border-radius: 999px; background: linear-gradient(#e63b55, #b01c34); border: 2px solid var(--gold);
+      font-weight: 800; font-size: clamp(17px, 3.6vw, 22px); box-shadow: 0 4px 0 #6a0f20; }
+    .langs { display: flex; gap: 6px; justify-content: center; }
+    .langs button { background: transparent; border: 1px solid rgba(255, 255, 255, .3); border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+    .langs button.active { background: var(--gold); color: #3a1020; border-color: var(--gold); }
+    .stats { display: flex; gap: 10px; justify-content: center; }
+    .stats div { background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 6px 16px; display: flex; flex-direction: column; font-size: 12px; }
+    .stats b { font-size: 26px; color: var(--gold); }
+    #mute { position: fixed; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); border: 1px solid rgba(242, 184, 75, .4); font-size: 18px; z-index: 3; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="cv"></canvas>
+  <button id="mute" aria-label="sound">🔊</button>
+  <div id="ov">
+    <div class="card" id="card-start">
+      <div class="langs"><button data-lang="kk">ҚАЗ</button><button data-lang="ru">РУС</button><button data-lang="en">ENG</button></div>
+      <p class="tag" data-t="feel"></p>
+      <h1 data-t="title"></h1>
+      <p data-t="sub"></p>
+      <ul><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li></ul>
+      <button class="big" id="btn-play" data-t="play"></button>
+      <p id="portrait-tip" class="hidden" data-t="portrait"></p>
+    </div>
+    <div class="card hidden" id="card-end">
+      <h2 id="end-title"></h2>
+      <div class="stats"><div><span data-t="score"></span><b id="end-score">0</b></div><div><span data-t="best"></span><b id="end-best">0</b></div></div>
+      <p id="end-detail"></p>
+      <button class="big" id="btn-again" data-t="again"></button>
+    </div>
+  </div>
+  <script type="module" src="pov.js"></script>
+</body>
+</html>

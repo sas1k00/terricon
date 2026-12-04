@@ -179,6 +179,18 @@ const sfx = {
     ['A3', 'F3', 'D3'].forEach((n, i) => tone(f(n), 0.4, { type: 'sawtooth', vol: 0.2, lp: 900, when: t0 + i * 0.22 }));
   },
   deny() { tone(160, 0.12, { type: 'square', vol: 0.12 }); },
+  rumble(size) { if (!gate('rumble', 90)) return; noise(0.16, { filter: 'lowpass', freq: 160 + size * 140, vol: 0.06 + 0.12 * Math.min(1, size) }); },
+  thud(size) { tone(120 - size * 30, 0.22, { slide: 40, vol: 0.25 + 0.2 * Math.min(1, size) }); noise(0.12, { filter: 'lowpass', freq: 700, vol: 0.25 }); },
+  shatter() { noise(0.18, { filter: 'highpass', freq: 1800, vol: 0.3 }); tone(700, 0.1, { slide: 250, type: 'square', vol: 0.08 }); },
+  strike() {
+    if (!ac) return; const t0 = ac.currentTime;
+    ['G4', 'C5', 'E5', 'G5', 'C6'].forEach((n, i) => tone(f(n), 0.35, { type: 'square', vol: 0.12, lp: 3000, when: t0 + i * 0.07 }));
+    noise(0.5, { filter: 'highpass', freq: 6000, vol: 0.12, when: t0 });
+  },
+  bell() {
+    if (!ac) return; const t0 = ac.currentTime;
+    for (let i = 0; i < 3; i++) { tone(f('C5'), 1.6, { vol: 0.25, when: t0 + i * 0.6 }); tone(f('C5') * 2.76, 1.0, { vol: 0.08, when: t0 + i * 0.6 }); }
+  },
 };
 
 export const audio = {
