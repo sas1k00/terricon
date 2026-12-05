@@ -17,6 +17,10 @@ midnight bell (2.5 minutes). Plants-vs-Zombies-style roster, each with its own c
 the in-game almanac): torch mouse (melts the slope), thimble mouse (helmet takes one hit), skier (zigzags), shield mouse (pot lid, needs a
 big ball), gift mouse (bursts into 3 mouselings), jumper (vaults the first small ball on a candy cane), Karaganda miner (tunnels under
 the snow), drummer (speeds up mice nearby), and the Mouse King.
+**Build phase** (tactics layer): before each of the 3 waves the mice freeze and you spend snow — the same snow you throw — on
+snow walls (mice go around or gnaw through, bunching up for combos), ramps (your ball hops and lands as an avalanche that knocks down
+everything in the splash, shields included; the aim line shows the landing ring) and ice strips (rails that steer and speed up balls;
+mice slip and slide back).
 Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. Open `/pov/` on the same server.
 
 ## How to play (tower defense prototype)
