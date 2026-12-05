@@ -14,7 +14,7 @@ const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a ses
 const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midnight bell) over GAME_TIME
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 const LIVES = 8;
-const SUPPLY_MAX = 10, SUPPLY_REGEN = 1.4;
+const SUPPLY_MAX = 10, SUPPLY_REGEN = 2.0; // snow per second: empty -> full in 5 s
 const BALL = {
   minR: 0.45, maxPackR: 1.3, packRate: 0.75, packCost: 2.5, // r grows packRate/s while holding, costs packCost snow/s
   v0: 6.5, gravity: 4.2, drag: 0.12, maxV: 16,
