@@ -57,6 +57,16 @@
       .tool { min-height: 38px; flex-direction: row; justify-content: center; gap: 5px; font-size: 12px; } .tool svg { width: 26px; height: 16px; }
       #bb-tip { min-height: 0; font-size: 11.5px; } .bb-hint { display: none; }
     }
+    .row2 { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; } .row2 .ghost { margin: 6px 0 0; }
+    #tut { position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 3; width: min(92vw, 520px); display: flex; gap: 10px; align-items: center;
+      background: #ffd36b; color: #2a1408; border-radius: 14px; padding: 10px 12px; font-weight: 700; font-size: clamp(14px, 2.4vw, 17px); line-height: 1.3;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+    #tut.in-build { top: 232px; }
+    #tut span { flex: 1; }
+    #tut-skip { flex: none; background: rgba(42, 20, 8, .12); border: 1px solid rgba(42, 20, 8, .35); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: #2a1408; }
+    .pulse { animation: tutpulse 1s ease-in-out infinite; border-color: #ffd36b !important; }
+    @keyframes tutpulse { 50% { box-shadow: 0 0 0 5px rgba(255, 211, 107, .55); transform: scale(1.04); } }
+    @media (max-height: 460px) { #tut { top: 48px; padding: 6px 10px; font-size: 13px; } #tut.in-build { top: 150px; } }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -74,6 +84,7 @@
     <p id="bb-tip"></p>
     <p class="bb-hint" data-t="buildHint"></p>
   </div>
+  <div id="tut" class="hidden" role="status" aria-live="polite"><span id="tut-text"></span><button id="tut-skip" data-t="skip"></button></div>
   <div id="ov">
     <div class="card" id="card-start">
       <div class="langs"><button data-lang="kk">ҚАЗ</button><button data-lang="ru">РУС</button><button data-lang="en">ENG</button></div>
@@ -82,7 +93,7 @@
       <p data-t="sub"></p>
       <ul><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li><li data-t="how5"></li></ul>
       <button class="big" id="btn-play" data-t="play"></button>
-      <button class="ghost" id="btn-mice" data-t="almanac"></button>
+      <div class="row2"><button class="ghost" id="btn-tut" data-t="tutBtn"></button><button class="ghost" id="btn-mice" data-t="almanac"></button></div>
       <p id="portrait-tip" class="hidden" data-t="portrait"></p>
     </div>
     <div class="card hidden" id="card-mice">
