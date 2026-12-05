@@ -5,11 +5,12 @@ A snow-powered tower defense for the **Terricon Valley Christmas game jam**.
 - **Theme #11** – The Nutcracker and the Mouse King (night toy battle, tactics / tower defense)
 - **Twist #7** – Snow decides everything (build, roll, melt, slide)
 
-**Play:** open the deployed link (see *Deploy*) — no install, runs in the browser on desktop and phone.
+**Play:** https://sas1k00.github.io/terricon/ — opens **Snow Avalanche** (the main game). The first prototype, the top-down
+tower defense, is at https://sas1k00.github.io/terricon/td/. No install; works in any desktop or phone browser (turn the phone sideways).
 
 > Кратко (RU): браузерная tower defense. Снег — единственный ресурс и оружие: катаешь снежный ком по клеткам, отпускаешь — получается снеговик; чем длиннее путь кома, тем сильнее снеговик. Печки на карагандинском угле и мыши-шахтёры топят снеговиков. Три уровня, босс — Мышиный король. Языки: қазақша / русский / English.
 
-## Second prototype: Snow Avalanche (`pov/`) — feel test
+## Main game: Snow Avalanche (site root, code in `pov/`)
 
 First-person view from the top of a snowy **terricon**: hold to pack a snowball (longer = bigger), aim with the mouse or finger, release —
 the ball rolls downhill, **grows on fresh snow, shrinks on bare coal**, and bowls over mice climbing to the tree. Survive until the
@@ -21,9 +22,9 @@ the snow), drummer (speeds up mice nearby), and the Mouse King.
 snow walls (mice go around or gnaw through, bunching up for combos), ramps (your ball hops and lands as an avalanche that knocks down
 everything in the splash, shields included; the aim line shows the landing ring) and ice strips (rails that steer and speed up balls;
 mice slip and slide back).
-Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. Open `/pov/` on the same server.
+Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. The first game on a device starts with a guided 20-second tutorial (replay it from the start screen).
 
-## How to play (tower defense prototype)
+## How to play the tower defense prototype (`/td/`)
 
 | Action | Mouse / touch |
 |---|---|
@@ -52,14 +53,14 @@ Kazakhstan / Karaganda touches: coal stoves and helmeted miner mice, a mine head
 ES modules need an HTTP server (double-clicking `index.html` will not work):
 
 ```bash
-npm start            # = python3 -m http.server 8080   → http://localhost:8080
+npm start            # = python3 -m http.server 8080   → http://localhost:8080 (Snow Avalanche), /td/ (tower defense)
 ```
 
 No build step, no dependencies. Total size is well under 1 MB.
 
 ## Deploy
 
-It is a static site. Easiest: GitHub Pages → *Settings → Pages → Deploy from a branch → root*. Itch.io (upload as HTML5 zip) or Netlify/Vercel drag-and-drop also work.
+It is a static site. GitHub Pages: *Settings → Pages → Deploy from a branch → `main`, folder `/ (root)`* → https://sas1k00.github.io/terricon/. Itch.io (upload as HTML5 zip) or Netlify/Vercel drag-and-drop also work.
 
 ## Tests & balance
 
@@ -73,14 +74,17 @@ node tests/sim.mjs 3 24 human     # level 3, 24 runs, "human-paced" bot
 ## Project layout
 
 ```
-index.html          page + DOM screens (start / intro / pause / result)
-css/style.css       all menu & HUD styling (CSS variables at the top)
-js/main.js          UI glue, input, game loop
+index.html          Snow Avalanche page (main game; menus, build bar, tutorial bubble)
+pov/pov.js          Snow Avalanche: everything (projection, physics, mice, build phase, tutorial, rendering)
+pov/index.html      redirect for old /pov/ links
+td/index.html       tower-defense prototype page (start / intro / pause / result)
+css/style.css       tower-defense menu & HUD styling (CSS variables at the top)
+js/main.js          tower-defense UI glue, input, game loop
 js/game.js          game rules (no DOM / drawing)
 js/render.js        canvas drawing (vector placeholders + sprite hooks)
 js/levels.js        levels, waves, mouse/tower stats
 js/i18n.js          kk / ru / en strings
-js/audio.js         procedural music + SFX (WebAudio)
+js/audio.js         procedural music + SFX (WebAudio), shared by both games
 js/sprites.js       optional sprite loader (assets/manifest.json)
 assets/             drop-in art, see assets/README.md
 tests/sim.mjs       headless balance + sanity tests
