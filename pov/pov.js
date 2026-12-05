@@ -4,6 +4,8 @@
 // Pseudo-3D: a 2D canvas with a stylised perspective, so every object can be a flat 2D sprite.
 import { createRoadArt, paintRoadPass, paintRoadside } from './road-art.js';
 import { paintAlpineScenery } from './scenery.js';
+import { drawStoryMouse, drawStoryThimble } from './mouse-art.js';
+import { paintPiece, wallDamageStage } from './piece-art.js';
 import { audio } from '../js/audio.js';
 
 // ------------------------------------------------------------------ tuning
@@ -17,9 +19,9 @@ const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midn
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 // difficulty levels: everything else in the game is tuned for 'normal'
 const DIFFS = {
-  easy:   { regen: 1.6, lives: 14, spawn: 1.35, speed: 0.85, kingHp: 2, pack: -1 },
-  normal: { regen: 1.2, lives: 10, spawn: 1.0,  speed: 1.0,  kingHp: 3, pack: 0 },
-  hard:   { regen: 1.0, lives: 7,  spawn: 0.8,  speed: 1.12, kingHp: 4, pack: 1 },
+  easy:   { regen: 1.6, lives: 14, spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15 },
+  normal: { regen: 1.2, lives: 10, spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1 },
+  hard:   { regen: 1.0, lives: 7,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9 },
 };
 let diff = 'normal';
 try { const d = localStorage.getItem('nsn_pov_diff'); if (DIFFS[d]) diff = d; } catch (e) { /* ignore */ }
@@ -40,6 +42,7 @@ const BALL = {
   chip: 0.02,               // volume lost per unit rolled on bare ground
   eat: 0.4,                 // snow removed from cells under the ball per unit rolled
 };
+const KING = { rageSpeed: 1.4, commandDelay: 0.85, rageNotice: 1.8 };
 const MICE = {
   m: { speed: 1.0, rad: 0.34, h: 0.9, score: 10 },
   t: { speed: 0.9, rad: 0.32, h: 0.9, score: 15 },  // torch-bearer: melts snow around him
@@ -52,16 +55,30 @@ const MICE = {
   d: { speed: 0.95, rad: 0.34, h: 0.9, score: 25, dig: 7, digSpeed: 1.5 }, // Karaganda miner: tunnels until z < dig
   b: { speed: 0.85, rad: 0.36, h: 0.95, score: 30, drum: 2.4, buff: 1.45 },// drummer: speeds up mice nearby
   k: { speed: 3.0, rad: 0.32, h: 0.9, score: 30 },                         // skater: only during black ice, 3x a plain mouse
-  K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300, hp: 3 }, // Mouse King
+  K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300 }, // Mouse King
 };
-// Every night gets its own random plan (makePlan): which special mice come, in what order and when, where the
-// packs come from and in what formation, and when the King arrives with which escorts. Times are in the
-// 150-s units the schedule was tuned in, stretched by TS. Night events (EVENTS) are separate.
-const TIERS = [['t', 'h', 'z'], ['s', 'g', 'j'], ['d', 'b']];  // early / mid / late threats
-const TIER_PICK = [2, 2, 1];                                     // how many of each tier a night features
-const TIER_WINDOW = [[14, 42], [50, 90], [84, 99]];
-const WEIGHT = { t: 2, h: 2.5, z: 2, s: 1.6, g: 1.6, j: 2, d: 1.8, b: 1.2 };
-const PACK_WINDOW = [[8, 22], [36, 48], [62, 80], [116, 134]];
+// Unlocks and packs are scheduled in combat seconds. Build time is separate.
+const TIERS = [['t', 'h', 'z'], ['s', 'g', 'j'], ['d', 'b']];
+const TIER_PICK = [3, 3, 2];
+const TIER_WINDOW = [[17, 49], [76, 102], [103, 119]];
+const WEIGHT = { t: 0.7, h: 1.6, z: 1.45, s: 1.1, g: 0.9, j: 1.25, d: 0.9, b: 0.65 };
+// [time window, base count, minimum recovery before the next ambient spawn]
+const PACK_WINDOW = [
+  [55, 59, 4, 7],
+  [122, 127, 5, 8],
+  [142, 145, 5, 9],
+  [175, 179, 6, 9],
+  [190, 194, 6, 10],
+];
+const MIXED_PACKS = [
+  { mice: ['t', 's'], forms: ['column', 'wedge'] },
+  { mice: ['b', 'z', 'z'], forms: ['wedge', 'line'] },
+  { mice: ['g', 'h', 'h'], forms: ['blob', 'wedge'] },
+  { mice: ['d', 'j'], forms: ['column', 'line'] },
+];
+const ACT_SPAWN = [5.8, 5.0, 4.4];
+const KING_WINDOW = [150, 154];
+const KING_RECOVERY = 9;
 const FORMATIONS = ['wedge', 'line', 'column', 'blob'];
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const between = (a, b) => a + Math.random() * (b - a);
@@ -70,12 +87,19 @@ function makePlan() {
   TIERS.forEach((tier, k) => {
     const picks = shuffle(tier.slice()).slice(0, TIER_PICK[k]);
     const [a, b] = TIER_WINDOW[k], span = (b - a) / picks.length;
-    picks.forEach((ty, i) => unlock.push([ty, (a + span * i + Math.random() * span * 0.6) * TS, WEIGHT[ty]]));
+    picks.forEach((ty, i) => unlock.push([ty, (a + span * i + Math.random() * span * 0.6), WEIGHT[ty]]));
   });
-  const packs = PACK_WINDOW.map(([a, b], i) => ({ at: between(a, b) * TS, n: 5 + i + Math.floor(Math.random() * 2), form: FORMATIONS[Math.floor(Math.random() * FORMATIONS.length)] }));
-  const specials = unlock.slice(1).map((u) => u[0]).filter((ty) => ty !== 'z');
-  const escorts = [0, 1].map(() => (specials.length ? specials[Math.floor(Math.random() * specials.length)] : 'm'));
-  return { unlock, packs, kingAt: between(102, 112) * TS, escorts };
+  const mixes = [MIXED_PACKS[0], ...shuffle(MIXED_PACKS.slice(1))];
+  const packs = PACK_WINDOW.map(([a, b, count, recovery], i) => {
+    const mix = mixes[i - 1];
+    const forms = mix?.forms || FORMATIONS;
+    return {
+      at: between(a, b), n: count + Math.floor(Math.random() * 2), recovery,
+      form: forms[Math.floor(Math.random() * forms.length)], mice: mix?.mice || [],
+    };
+  });
+  const escorts = shuffle(['h', 's', 'j']).slice(0, 2);
+  return { unlock, packs, kingAt: between(...KING_WINDOW), escorts };
 }
 const INTRO = ['t', 's', 'h', 'z', 'g', 'j', 'd', 'b', 'k'];          // types that get a "new mouse!" card
 const ALMANAC = ['m', 't', 'h', 'z', 's', 'g', 'i', 'j', 'd', 'b', 'k', 'K'];
@@ -108,7 +132,7 @@ const STR = {
     ev_coal: '⛏ Угольная пыль! Ветер с шахты чернит склон — кати по белому снегу',
     pause: 'Пауза', resume: 'Продолжить', menu: 'Главное меню',
     how4: 'Мыши с факелами топят снег. Мышей со щитом сбивает только большой ком', play: 'Играть', win: 'Полночь! Ёлка спасена', lose: 'Мыши добрались до ёлки',
-    again: 'Ещё раз', score: 'Очки', best: 'Рекорд', portrait: 'Совет: поверни телефон горизонтально', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Мышиный король!',
+    again: 'Ещё раз', score: 'Очки', best: 'Рекорд', portrait: 'Совет: поверни телефон горизонтально', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Мышиный король!', king_command: 'Приказ короля!', king_rage: 'Ярость короля!',
     detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}', newMouse: 'Новая мышь!', almanac: 'Все мыши', d_easy: 'Лёгкая', d_normal: 'Обычная', d_hard: 'Трудная', d_easy_tip: 'Больше снега и жизней, мыши медленнее', d_normal_tip: 'Как задумано', d_hard_tip: 'Меньше снега, мыши быстрее, Король крепче', back: 'Назад', buildTitle: 'Стройка', go: 'В бой ▶', wall: 'Стена', ramp: 'Трамплин', ice: 'Лёд', buildBanner: 'Стройка!', wave: 'Волна {n}/{N}',
     tip_wall: 'Мыши обходят её или грызут — и сбиваются в кучу для комбо. Твой ком пробьёт стену.',
     tip_ramp: 'Ком взлетает и падает лавиной: сбивает всех рядом, даже щиты и напёрстки.',
@@ -127,7 +151,7 @@ const STR = {
     ev_coal: '⛏ Coal dust! Wind from the mine blackens the slope — roll on white snow',
     pause: 'Paused', resume: 'Resume', menu: 'Main menu',
     how4: 'Torch mice melt the snow. Shield mice only fall to a big ball', play: 'Play', win: 'Midnight! The tree is safe', lose: 'The mice reached the tree',
-    again: 'Play again', score: 'Score', best: 'Best', portrait: 'Tip: turn your phone sideways', combo: 'COMBO ×{n}', strike: 'STRIKE!', king: 'The Mouse King!',
+    again: 'Play again', score: 'Score', best: 'Best', portrait: 'Tip: turn your phone sideways', combo: 'COMBO ×{n}', strike: 'STRIKE!', king: 'The Mouse King!', king_command: 'Royal command!', king_rage: 'King’s rage!',
     detail: 'Mice knocked down: {k} · best combo: ×{c}', newMouse: 'New mouse!', almanac: 'All mice', d_easy: 'Easy', d_normal: 'Normal', d_hard: 'Hard', d_easy_tip: 'More snow and lives, slower mice', d_normal_tip: 'As designed', d_hard_tip: 'Less snow, faster mice, a tougher King', back: 'Back', buildTitle: 'Build', go: 'Go ▶', wall: 'Wall', ramp: 'Ramp', ice: 'Ice', buildBanner: 'Build!', wave: 'Wave {n}/{N}',
     tip_wall: 'Mice walk around it or gnaw through — they bunch up for combos. Your own ball crashes through it.',
     tip_ramp: 'Balls fly off it and land like an avalanche: everything nearby falls, shields and thimbles too.',
@@ -146,7 +170,7 @@ const STR = {
     ev_coal: '⛏ Көмір шаңы! Шахтадан соққан жел беткейді қарайтады — ақ қармен домалат',
     pause: 'Үзіліс', resume: 'Жалғастыру', menu: 'Басты мәзір',
     how4: 'Алауы бар тышқандар қарды ерітеді. Қалқанды тышқанды тек үлкен домалақ құлатады', play: 'Ойнау', win: 'Түн ортасы! Шырша аман', lose: 'Тышқандар шыршаға жетті',
-    again: 'Қайта ойнау', score: 'Ұпай', best: 'Рекорд', portrait: 'Кеңес: телефонды көлденең бұр', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Тышқандар патшасы!',
+    again: 'Қайта ойнау', score: 'Ұпай', best: 'Рекорд', portrait: 'Кеңес: телефонды көлденең бұр', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Тышқандар патшасы!', king_command: 'Патша бұйрығы!', king_rage: 'Патшаның қаһары!',
     detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}', newMouse: 'Жаңа тышқан!', almanac: 'Барлық тышқандар', d_easy: 'Жеңіл', d_normal: 'Қалыпты', d_hard: 'Қиын', d_easy_tip: 'Қар мен өмір көбірек, тышқандар баяу', d_normal_tip: 'Ойластырылғандай', d_hard_tip: 'Қар аз, тышқандар жылдам, Патша мықтырақ', back: 'Артқа', buildTitle: 'Құрылыс', go: 'Шайқас ▶', wall: 'Қабырға', ramp: 'Трамплин', ice: 'Мұз', buildBanner: 'Құрылыс!', wave: 'Толқын {n}/{N}',
     tip_wall: 'Тышқандар айналып өтеді не кеміреді — комбоға жиналады. Өз домалағың оны бұзып өтеді.',
     tip_ramp: 'Домалақ ұшып, көшкіндей құлайды: жанындағының бәрін, қалқан мен оймақты да құлатады.',
@@ -164,19 +188,22 @@ const MSTR = {
     h: ['Мышь в напёрстке', 'Напёрсток выдерживает один удар.'], z: ['Мышь-лыжник', 'Петляет по склону. Целься с упреждением.'],
     g: ['Мышь с подарком', 'Подарок лопается — выбегают 3 мышонка.'], i: ['Мышонок', 'Маленький и очень быстрый.'],
     j: ['Мышь-прыгун', 'Перепрыгивает первый маленький ком.'], d: ['Мышь-шахтёр', 'Копает под снегом и вылезает у вершины.'],
-    b: ['Мышь-барабанщик', 'Ускоряет мышей рядом. Сбей первым!'], k: ['Мышь на коньках', 'Приходит в гололёд. Очень быстрая — целься с упреждением.'], K: ['Мышиный король', 'Нужно 3 удара большим комом.'] },
+    b: ['Мышь-барабанщик', 'Ускоряет мышей рядом. Сбей первым!'], k: ['Мышь на коньках', 'Приходит в гололёд. Очень быстрая — целься с упреждением.'], K: ['Мышиный король', 'Удары большим комом: {hp}.'] },
   en: { m: ['Mouse', 'Just runs for the tree.'], t: ['Torch mouse', 'Melts the snow — balls shrink on coal.'], s: ['Shield mouse', 'Small balls shatter. Pack a big one!'],
     h: ['Thimble mouse', 'The thimble takes one hit.'], z: ['Skier mouse', 'Zigzags across the slope. Aim ahead of it.'],
     g: ['Gift mouse', 'The present bursts into 3 mouselings.'], i: ['Mouseling', 'Tiny and very fast.'],
     j: ['Jumper mouse', 'Vaults over the first small ball.'], d: ['Miner mouse', 'Digs under the snow, pops out near the top.'],
-    b: ['Drummer mouse', 'Speeds up mice nearby. Hit it first!'], k: ['Skater mouse', 'Comes with black ice. Very fast — aim ahead of it.'], K: ['Mouse King', 'Takes 3 hits from a big ball.'] },
+    b: ['Drummer mouse', 'Speeds up mice nearby. Hit it first!'], k: ['Skater mouse', 'Comes with black ice. Very fast — aim ahead of it.'], K: ['Mouse King', 'Big snowball hits needed: {hp}.'] },
   kk: { m: ['Тышқан', 'Шыршаға қарай жүгіреді.'], t: ['Алауы бар тышқан', 'Қарды ерітеді — көмірде домалақ кішірейеді.'], s: ['Қалқанды тышқан', 'Кішкене домалақ сынады. Үлкенін жаса!'],
     h: ['Оймақ киген тышқан', 'Оймақ бір соққыға шыдайды.'], z: ['Шаңғышы тышқан', 'Беткейде ирелеңдейді. Алдын ала көзде.'],
     g: ['Сыйлықты тышқан', 'Сыйлық жарылып, 3 кішкентай тышқан шығады.'], i: ['Кішкентай тышқан', 'Кішкентай әрі өте жылдам.'],
     j: ['Секіргіш тышқан', 'Алғашқы кішкене домалақтан секіріп өтеді.'], d: ['Шахтёр тышқан', 'Қар астымен қазып, шыңға жақын шығады.'],
-    b: ['Дабылшы тышқан', 'Жанындағы тышқандарды жылдамдатады. Алдымен соны құлат!'], k: ['Конькиші тышқан', 'Көктайғақта келеді. Өте жылдам — алдын ала көзде.'], K: ['Тышқандар патшасы', 'Үлкен домалақпен 3 рет соғу керек.'] },
+    b: ['Дабылшы тышқан', 'Жанындағы тышқандарды жылдамдатады. Алдымен соны құлат!'], k: ['Конькиші тышқан', 'Көктайғақта келеді. Өте жылдам — алдын ала көзде.'], K: ['Тышқандар патшасы', 'Үлкен домалақпен {hp} рет соғу керек.'] },
 };
-const mname = (type) => (MSTR[lang] || MSTR.en)[type];
+function mname(type, kingHp = DIFFS[diff].kingHp) {
+  const [name, tip] = (MSTR[lang] || MSTR.en)[type];
+  return [name, type === 'K' ? tip.replace('{hp}', kingHp) : tip];
+}
 let lang = 'ru';
 try { lang = localStorage.getItem('nsn_lang') || ''; } catch (e) { /* ignore */ }
 if (!STR[lang]) { const n = (navigator.language || 'en').slice(0, 2); lang = STR[n] ? n : 'en'; }
@@ -270,22 +297,29 @@ function spawnMouse(type, x, z = L + 0.3) {
 }
 function pickType() {
   const pool = [];
-  for (const [ty, at, w] of S.plan.unlock) if (S.t >= at) pool.push([ty, ty === 'm' ? Math.max(1.5, w - S.t / 30) : w]);
+  const torchReserved = S.plan.packs.some((pack) => !pack.done && pack.mice.includes('t') && pack.at - S.t < 35);
+  for (const [ty, at, w] of S.plan.unlock) {
+    if (S.t < at) continue;
+    if (ty === 't' && (torchReserved || S.ev?.type === 'coal' || S.mice.some((m) => m.type === 't' && !m.dead))) continue;
+    if (ty === 'b' && S.mice.some((m) => m.type === 'b' && !m.dead)) continue;
+    pool.push([ty, ty === 'm' ? Math.max(2.5, w - S.t / 50) : w]);
+  }
   let r = Math.random() * pool.reduce((a, q) => a + q[1], 0);
   for (const [ty, w] of pool) { r -= w; if (r <= 0) return ty; }
   return 'm';
 }
-function spawnPack(n, form) {
+function spawnPack(n, form, roster) {
   const cx0 = (Math.random() * 2 - 1) * (form === 'line' ? 1 : 2.5);
-  // packs mix plain mice with this night's early threats that have already shown up
-  const extras = S.plan.unlock.filter(([ty, at]) => TIERS[0].includes(ty) && S.t >= at).map(([ty]) => ty);
+  const extras = S.plan.unlock.filter(([ty, at]) => ty !== 't' && TIERS[0].includes(ty) && S.t >= at).map(([ty]) => ty);
   for (let k = 0; k < n; k++) {
     let x, z;
     if (form === 'line') { x = cx0 + (k - (n - 1) / 2) * 0.85; z = L + 0.3; }
     else if (form === 'column') { x = cx0 + (Math.random() - 0.5) * 0.3; z = L + 0.3 + k * 0.9; }
     else if (form === 'blob') { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 1.3; x = cx0 + Math.cos(a) * r; z = L + 1.3 + Math.sin(a) * r; }
     else { const row = Math.floor(k / 3), col = (k % 3) - 1; x = cx0 + col * 0.9 + (row % 2) * 0.45; z = L + 0.3 + row * 1.0; } // wedge
-    const type = extras.length && Math.random() < 0.35 ? extras[Math.floor(Math.random() * extras.length)] : 'm';
+    let type = roster[k] || 'm';
+    if (!roster.length && extras.length && Math.random() < 0.25) type = extras[Math.floor(Math.random() * extras.length)];
+    if ((type === 't' || type === 'b') && S.mice.some((m) => m.type === type && !m.dead)) type = 'm';
     spawnMouse(type, Math.max(-HALF + 0.5, Math.min(HALF - 0.5, x)), z);
   }
 }
@@ -321,6 +355,11 @@ function updateEvent(dt) {
   if (S.t < S.evNext || S.tut || S.t > EV.lastStart) return;
   const build = BUILDS.find(([at]) => at > S.t && at - S.t < EV.dur + 2);
   if (build) { S.evNext = build[0] + 3; return; } // would run into a build phase: wait until it is over
+  const kingAt = S.plan.kingAt;
+  if (Number.isFinite(kingAt) && S.t + EV.dur > kingAt && S.t < kingAt + KING_RECOVERY) {
+    S.evNext = kingAt + KING_RECOVERY;
+    return;
+  }
   startEvent(evBagNext());
 }
 const evAlpha = (type) => { const e = S.ev; if (!e || e.type !== type) return 0; return Math.max(0, Math.min(1, e.t / 1, (e.dur - e.t) / 1)); };
@@ -354,19 +393,30 @@ function update(dt) {
   }
 
   // spawns
-  const p = S.t / GAME_TIME;
+  // Scheduled encounters take priority; their recovery pauses ambient spawns.
   S.spawnT -= dt;
-  if (S.spawnT <= 0 && S.t < GAME_TIME - 6) {
-    S.spawnT = (5.0 - 1.6 * p + Math.random() * 0.6) * D().spawn; // sparser stream to match the scarcer snow
-    spawnMouse(pickType());
-  }
-  // each new type makes a guaranteed first appearance at its unlock time (with its intro card)
   for (const [ty, at] of S.plan.unlock) if (at > 0 && S.t >= at && !S.forced.has(ty)) { S.forced.add(ty); spawnMouse(ty, (Math.random() - 0.5) * 4); }
-  for (const pk of S.plan.packs) if (S.t >= pk.at && !pk.done) { pk.done = true; spawnPack(Math.max(3, pk.n + D().pack), pk.form); }
+  for (const pk of S.plan.packs) {
+    if (pk.done || S.t < pk.at) continue;
+    pk.done = true;
+    const weather = S.ev?.type;
+    const relief = weather === 'ice' || weather === 'coal' ? 1 : 0;
+    spawnPack(Math.max(3, pk.n + D().pack - relief), pk.form, pk.mice);
+    S.spawnT = Math.max(S.spawnT, pk.recovery * D().recovery);
+  }
   if (S.t >= S.plan.kingAt && !S.kingSpawned) {
     const kx = between(-1.5, 1.5);
     S.kingSpawned = true; spawnMouse('K', kx); spawnMouse(S.plan.escorts[0], kx - 1.6); spawnMouse(S.plan.escorts[1], kx + 1.6);
+    S.spawnT = Math.max(S.spawnT, KING_RECOVERY * D().recovery);
     S.banner = { text: tr('king'), life: 2.5, max: 2.5, color: '#ff6a6a' }; audio.sfx.boss();
+  }
+
+  const encounterNear = S.plan.packs.some((pk) => !pk.done && pk.at - S.t < 2)
+    || (!S.kingSpawned && S.plan.kingAt - S.t < 2);
+  if (S.spawnT <= 0 && S.t < GAME_TIME - 6 && !encounterNear) {
+    const act = Math.max(0, Math.min(S.wave - 1, ACT_SPAWN.length - 1));
+    S.spawnT = (ACT_SPAWN[act] + Math.random() * 0.6) * D().spawn;
+    spawnMouse(pickType());
   }
 
   updateBalls(dt);
@@ -442,8 +492,39 @@ function updateBalls(dt) {
   S.balls = S.balls.filter((b) => !b.dead);
 }
 
+function damageKing(m, b, push) {
+  // Direct hits and ramp landings share the same per-ball damage history.
+  m.kingHits ??= new WeakSet();
+  if (m.kingHits.has(b)) return false;
+  m.kingHits.add(b);
+  m.hp--; m.hit = 0.2; m.push = push;
+  if (m.hp <= 0) return true;
+  const max = D().kingHp;
+  // Round half up and quarter to nearest so Easy still has two distinct phases.
+  if (m.commandLeft === undefined && m.hp <= Math.ceil(max / 2)) {
+    m.commandLeft = KING.commandDelay;
+    audio.sfx.boss();
+  }
+  if (!m.enraged && m.hp <= Math.max(1, Math.round(max / 4))) {
+    m.enraged = true;
+    m.rageNotice = KING.rageNotice;
+    audio.sfx.wave();
+  }
+  return true;
+}
+
+function updateKing(m, dt) {
+  if (m.rageNotice > 0) m.rageNotice = Math.max(0, m.rageNotice - dt);
+  if (!(m.commandLeft > 0)) return;
+  m.commandLeft = Math.max(0, m.commandLeft - dt);
+  if (m.commandLeft > 0) return;
+  // Spawn behind the King, spread across the lane, with normal vulnerability.
+  const x = Math.max(-HALF + 1.2, Math.min(HALF - 1.2, m.x));
+  for (const side of [-1, 0, 1]) spawnMouse('i', x + side * 0.8, m.z + 1.4 + Math.abs(side) * 0.35);
+}
+
 function hitMouse(b, m) {
-  if (m.hitBy === b) return; // one ball hits each mouse once
+  if (m.hitBy === b || m.kingHits?.has(b)) return;
   if (m.type === 's' && b.r < 0.8) { // small ball shatters on the pot-lid shield
     b.dead = true; m.push = 0.6; m.hit = 0.15;
     puff(b.x, b.z, b.r, 16, '#ffffff'); audio.sfx.shatter();
@@ -458,9 +539,8 @@ function hitMouse(b, m) {
     return;
   }
   if (m.type === 'K') {
-    m.hitBy = b;
-    if (b.r < 0.8) { b.dead = true; puff(b.x, b.z, b.r, 14, '#ffffff'); audio.sfx.shatter(); m.hit = 0.15; return; }
-    m.hp--; m.hit = 0.2; m.push = 1.4;
+    if (b.r < 0.8) { m.hitBy = b; b.dead = true; puff(b.x, b.z, b.r, 14, '#ffffff'); audio.sfx.shatter(); m.hit = 0.15; return; }
+    damageKing(m, b, 1.4);
     b.vz *= 0.55; b.r = Math.cbrt(Math.max(0.01, b.r ** 3 - 0.35));
     S.shake = Math.max(S.shake, 10); audio.sfx.thud(b.r);
     puff(m.x, m.z, 1.2, 20, '#ffffff');
@@ -497,7 +577,7 @@ function slam(b) {
   puff(b.x, b.z, 0.2, 28, '#ffffff');
   for (const m of S.mice) {
     if (m.dead || m.under || m.imm > 0 || Math.hypot(m.x - b.x, m.z - b.z) > R) continue;
-    if (m.type === 'K') { if (m.hitBy === b) continue; m.hitBy = b; m.hp--; m.hit = 0.2; m.push = 1; if (m.hp > 0) continue; }
+    if (m.type === 'K' && (!damageKing(m, b, 1) || m.hp > 0)) continue;
     m.armor = 0;
     knock(b, m);
   }
@@ -512,13 +592,15 @@ function finishBall(b) {
 
 function updateMice(dt) {
   const drummers = S.mice.filter((m) => m.type === 'b' && !m.dead);
+  const king = S.mice.find((m) => m.type === 'K' && !m.dead);
+  if (king) updateKing(king, dt);
   for (const m of S.mice) {
     if (m.dead) continue;
     m.phase += dt * 7;
     if (m.hit > 0) m.hit -= dt;
     if (m.imm > 0) m.imm -= dt;
     if (m.push > 0) { const k = Math.min(m.push, 4 * dt); m.z += k; m.push -= k; continue; }
-    let sp = m.d.speed * D().speed;
+    let sp = m.d.speed * D().speed * (m.enraged ? KING.rageSpeed : 1);
     if (m.under) { // Karaganda miner tunnels under the snow, then pops out
       sp = m.d.digSpeed;
       if (m.z <= m.d.dig) { m.under = false; m.imm = 0.3; puff(m.x, m.z, 0.2, 18, '#ffffff'); audio.sfx.thud(0.3); }
@@ -613,11 +695,33 @@ function launch() {
   if (S.tut && S.tut.step === 'aim') setTut('watch');
 }
 
+const wallStages = new WeakMap();
+function scatterWallSnow(pc, collapse) {
+  // Cosmetic fragments use their own deterministic pattern, independent of encounter RNG.
+  const count = collapse ? 20 : 7;
+  for (let i = 0; i < count; i++) {
+    const u = hash(i, pc.x + pc.hp), v = hash(i, pc.z);
+    const life = .34 + v * .46;
+    S.parts.push({
+      x: pc.x + (u - .5) * PIECES.wall.w * .91, z: pc.z + (v - .5) * PIECES.wall.d,
+      h: (collapse ? .11 : .45) + v * (collapse ? .56 : .24),
+      vx: (u - .5) * (collapse ? 3.3 : 1.8), vz: (v - .52) * 1.9, vh: .45 + u * 1.9,
+      size: .042 + u * (collapse ? .15 : .09), life, max: life,
+      snowChunk: true, spin: (u - .45) * 13,
+    });
+  }
+}
+
 function updatePieces(dt) {
   for (const pc of S.pieces) {
     if (pc.kind === 'ice') {
       pc.life -= dt;
       for (const m of S.mice) if (m.type === 't' && !m.dead && Math.abs(m.x - pc.x) < 1.2 && Math.abs(m.z - pc.z) < PIECES.ice.d / 2 + 0.8) pc.life -= 5 * dt;
+    }
+    if (pc.kind === 'wall') {
+      const stage = wallDamageStage(pc.hp, pc.max);
+      if (pc.hp <= 0 || stage > (wallStages.get(pc) ?? 0)) scatterWallSnow(pc, pc.hp <= 0);
+      wallStages.set(pc, stage);
     }
     if ((pc.hp !== undefined && pc.hp <= 0) || (pc.life !== undefined && pc.life <= 0)) { pc.gone = true; puff(pc.x, pc.z, 0.3, 18, pc.kind === 'ice' ? '#bfe9ff' : '#ffffff'); audio.sfx.melt(); }
   }
@@ -664,10 +768,19 @@ let bbCache = {};
 function updateBuildBar() {
   if (!S.build) return;
   const t = Math.max(0, Math.ceil(S.build.left)) + 's';
-  if (bbCache.t !== t) { bbCache.t = t; document.getElementById('bb-time').textContent = t; }
+  if (bbCache.t !== t) {
+    bbCache.t = t;
+    const countdown = document.getElementById('bb-time');
+    countdown.textContent = t;
+    countdown.classList.toggle('urgent', S.build.left <= 5);
+  }
   if (bbCache.tool !== S.tool || bbCache.lang !== lang) {
     bbCache.tool = S.tool; bbCache.lang = lang;
-    document.querySelectorAll('[data-tool]').forEach((el) => el.classList.toggle('active', el.dataset.tool === S.tool));
+    document.querySelectorAll('[data-tool]').forEach((el) => {
+      const active = el.dataset.tool === S.tool;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-pressed', String(active));
+    });
     document.getElementById('bb-tip').textContent = tr('tip_' + S.tool);
   }
   const sup = Math.floor(S.supply);
@@ -742,14 +855,36 @@ function toMenu() {
   showCard('card-start');
   audio.playMusic('menu');
 }
-function startGame() {
+function startGame({ bossTest = false, actTest = false } = {}) {
   paused = false;
   S = newState(); S.mode = 'play';
   document.getElementById('pause').classList.remove('hidden');
-  if (!tutSeen()) setTut('tool'); else { S.tut = null; document.getElementById('tut').classList.add('hidden'); }
+  S.devRun = bossTest || actTest;
+  if (!S.devRun && !tutSeen()) setTut('tool'); else { S.tut = null; document.getElementById('tut').classList.add('hidden'); }
+  if (bossTest) {
+    document.getElementById('buildbar').classList.add('hidden');
+    S.buildsDone = new Set(BUILDS.map(([at]) => at));
+    S.plan = { unlock: [], packs: [], kingAt: Infinity, escorts: [] };
+    S.spawnT = S.evNext = Infinity;
+    spawnMouse('K', 0, L - 4);
+  }
   showCard(null);
   audio.resume(); audio.playMusic('jingle2');
 }
+function startActTest(act) {
+  if (!Number.isInteger(act) || act < 1 || act > BUILDS.length) return false;
+  startGame({ actTest: true });
+  const at = BUILDS[act - 1][0];
+  S.t = at;
+  S.wave = act - 1;
+  S.buildsDone = new Set(BUILDS.slice(0, act - 1).map(([t]) => t));
+  S.forced = new Set(S.plan.unlock.filter(([, t]) => t < at).map(([type]) => type));
+  S.seen = new Set(S.forced);
+  for (const pack of S.plan.packs) if (pack.at < at) pack.done = true;
+  S.evNext = Math.max(EV.first, at + 3);
+  return true;
+}
+
 function endGame(win) {
   if (S.mode !== 'play') return;
   S.mode = 'end'; S.pack = null; S.build = null;
@@ -759,8 +894,12 @@ function endGame(win) {
   if (!win) audio.sfx.lose(); else audio.sfx.win();
   let best = 0;
   const bestKey = 'nsn_pov_best_' + S.diff;
-  try { best = Math.max(S.score, +(localStorage.getItem(bestKey) || 0)); localStorage.setItem(bestKey, best); } catch (e) { best = S.score; }
+  try {
+    best = Math.max(S.score, +(localStorage.getItem(bestKey) || 0));
+    if (!S.devRun) localStorage.setItem(bestKey, best);
+  } catch (e) { best = S.score; }
   setTimeout(() => {
+    document.getElementById('card-end').setAttribute('data-result', win ? 'win' : 'loss');
     document.getElementById('end-title').textContent = tr(win ? 'win' : 'lose');
     document.getElementById('end-score').textContent = S.score;
     document.getElementById('end-best').textContent = best;
@@ -782,7 +921,7 @@ function render(time) {
   if (iceA) { // black ice: the slope gets a cold blue glaze
     ctx.fillStyle = `rgba(150,210,255,${0.25 * iceA})`; ctx.fillRect(-20, yHor, W + 40, H - yHor + 20);
   }
-  for (const pc of S.pieces) if (pc.kind === 'ice') drawPiece(pc); // ice lies flat on the slope
+  for (const pc of S.pieces) if (pc.kind === 'ice') drawPiece(pc, false, time); // ice lies flat on the slope
   drawAim(time);
   drawTutMarks(time);
   const items = [];
@@ -934,7 +1073,7 @@ function drawFlyer(f, time) {
   ctx.globalAlpha = Math.max(0, 1 - f.age / 1.8);
   if (f.type === 'cap') { // a popped-off thimble spinning away
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(f.rot);
-    drawThimble(ctx, 0, s * 0.5, s * 1.6);
+    drawStoryThimble(ctx, 0, s * 0.5, s * 1.6);
     ctx.restore();
   } else drawMouseFigure(ctx, f.type, p.x, p.y, s, time, true, f.rot, { hp: 0, armor: 0, pole: false, flying: true });
   ctx.globalAlpha = 1;
@@ -943,158 +1082,62 @@ function drawFlyer(f, time) {
 // default look of a fresh mouse of this type (for the intro card and the almanac)
 function figState(type) { const d = MICE[type]; return { hp: type === 'K' ? D().kingHp : d.hp || 1, armor: d.armor || 0, pole: !!d.pole, flying: false }; }
 
-function drawThimble(c, x, y, s) { // y = bottom edge of the thimble
-  const g = c.createLinearGradient(x - s * 0.16, 0, x + s * 0.16, 0);
-  g.addColorStop(0, '#8a93a6'); g.addColorStop(0.45, '#f2f5fa'); g.addColorStop(1, '#7d869a');
-  c.fillStyle = g; c.beginPath();
-  c.moveTo(x - s * 0.17, y); c.lineTo(x - s * 0.13, y - s * 0.24); c.quadraticCurveTo(x, y - s * 0.32, x + s * 0.13, y - s * 0.24); c.lineTo(x + s * 0.17, y); c.closePath(); c.fill();
-  c.fillStyle = 'rgba(60,66,84,0.55)';
-  for (let r = 0; r < 3; r++) for (let k = -2; k <= 2; k++) { c.beginPath(); c.arc(x + k * s * 0.05 * (1 - r * 0.15), y - s * (0.05 + r * 0.07), s * 0.012, 0, 6.283); c.fill(); }
-  c.fillStyle = '#c9cfdb'; c.fillRect(x - s * 0.18, y - s * 0.03, s * 0.36, s * 0.035);
-}
-
-// front-facing mouse, (x,y) = feet, s = height in px. Replace with designer sprites later.
+// Shared figure renderer for the slope, introduction cards and almanac.
 function drawMouseFigure(c, type, x, y, s, t, flash, rot, st) {
   c.save(); c.translate(x, y - s * 0.5); c.rotate(rot); c.translate(0, s * 0.5);
-  const body = { m: '#9ea4b3', t: '#a8957f', s: '#8b92a3', K: '#7a6488', h: '#a3a9b8', z: '#a7adbb', g: '#9ea4b3', i: '#c4c9d4', j: '#a49a8c', d: '#7f8696', b: '#9ea4b3' }[type] || '#9ea4b3';
-  const step = Math.sin(t * 1.4) * s * 0.05;
-  if (type === 'K') { c.fillStyle = '#b01c34'; c.beginPath(); c.moveTo(-s * 0.36, -s * 0.62); c.lineTo(s * 0.36, -s * 0.62); c.lineTo(s * 0.42, -s * 0.02); c.lineTo(-s * 0.42, -s * 0.02); c.closePath(); c.fill(); }
-  if (type === 'j' && st.pole) { // candy-cane vaulting pole
-    c.lineCap = 'round'; c.lineWidth = Math.max(2, s * 0.07);
-    c.strokeStyle = '#ffffff'; c.beginPath(); c.moveTo(s * 0.34, 0); c.lineTo(s * 0.34, -s * 1.15); c.arc(s * 0.24, -s * 1.15, s * 0.1, 0, Math.PI, true); c.stroke();
-    c.strokeStyle = '#d4263f'; c.setLineDash([s * 0.07, s * 0.07]); c.stroke(); c.setLineDash([]);
-  }
-  if (type === 'z') { // skis
-    c.fillStyle = '#c0392b';
-    c.beginPath(); c.ellipse(-s * 0.13, -s * 0.02, s * 0.045, s * 0.2, 0.08, 0, 6.283); c.fill();
-    c.beginPath(); c.ellipse(s * 0.13, -s * 0.02, s * 0.045, s * 0.2, -0.08, 0, 6.283); c.fill();
-  }
-  if (type === 'k') { // skate blades
-    c.strokeStyle = '#dfe7f2'; c.lineWidth = Math.max(1.5, s * 0.035); c.lineCap = 'round';
-    for (const sx of [-0.12, 0.12]) { c.beginPath(); c.moveTo(s * (sx - 0.1), s * 0.02); c.lineTo(s * (sx + 0.09), s * 0.02); c.quadraticCurveTo(s * (sx + 0.13), s * 0.0, s * (sx + 0.11), -s * 0.03); c.stroke(); }
-  }
-  // feet
-  c.fillStyle = '#e3a3ad';
-  c.beginPath(); c.ellipse(-s * 0.12, -s * 0.03 + step, s * 0.08, s * 0.04, 0, 0, 6.283); c.fill();
-  c.beginPath(); c.ellipse(s * 0.12, -s * 0.03 - step, s * 0.08, s * 0.04, 0, 0, 6.283); c.fill();
-  // body + belly
-  c.fillStyle = body; c.beginPath(); c.ellipse(0, -s * 0.33, s * 0.26, s * 0.3, 0, 0, 6.283); c.fill();
-  c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(0, -s * 0.28, s * 0.15, s * 0.2, 0, 0, 6.283); c.fill();
-  // arms (climbing pose)
-  c.strokeStyle = body; c.lineWidth = Math.max(1.5, s * 0.07); c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-s * 0.2, -s * 0.45); c.lineTo(-s * 0.33, -s * 0.6 - step); c.moveTo(s * 0.2, -s * 0.45); c.lineTo(s * 0.33, -s * 0.6 + step); c.stroke();
-  // head
-  c.fillStyle = body;
-  c.beginPath(); c.arc(-s * 0.17, -s * 0.92, s * 0.12, 0, 6.283); c.arc(s * 0.17, -s * 0.92, s * 0.12, 0, 6.283); c.fill();
-  c.fillStyle = '#e8a5b0';
-  c.beginPath(); c.arc(-s * 0.17, -s * 0.92, s * 0.07, 0, 6.283); c.arc(s * 0.17, -s * 0.92, s * 0.07, 0, 6.283); c.fill();
-  c.fillStyle = body; c.beginPath(); c.arc(0, -s * 0.74, s * 0.18, 0, 6.283); c.fill();
-  c.fillStyle = '#15151c'; c.beginPath(); c.arc(-s * 0.07, -s * 0.78, s * 0.028, 0, 6.283); c.arc(s * 0.07, -s * 0.78, s * 0.028, 0, 6.283); c.fill();
-  c.fillStyle = '#e07a8a'; c.beginPath(); c.arc(0, -s * 0.69, s * 0.035, 0, 6.283); c.fill();
-  c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
-  c.beginPath(); c.moveTo(-s * 0.04, -s * 0.69); c.lineTo(-s * 0.2, -s * 0.72); c.moveTo(s * 0.04, -s * 0.69); c.lineTo(s * 0.2, -s * 0.72); c.stroke();
+  drawStoryMouse(c, type, s, t, st);
 
-  if (type === 'k') { // red scarf flapping in the wind
-    c.fillStyle = '#d4263f';
-    c.beginPath(); c.ellipse(0, -s * 0.58, s * 0.2, s * 0.06, 0, 0, 6.283); c.fill();
-    c.beginPath(); c.moveTo(s * 0.12, -s * 0.6); c.lineTo(s * (0.42 + 0.04 * Math.sin(t * 9)), -s * (0.66 + 0.05 * Math.sin(t * 7))); c.lineTo(s * 0.4, -s * 0.54); c.closePath(); c.fill();
-  }
-  if (type === 't') { // torch
-    c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.05);
-    c.beginPath(); c.moveTo(s * 0.33, -s * 0.5); c.lineTo(s * 0.36, -s * 0.95); c.stroke();
-    const fl = 1 + Math.sin(t * 9) * 0.15;
-    c.fillStyle = '#ff7a2a'; c.beginPath(); c.ellipse(s * 0.36, -s * 1.02, s * 0.07 * fl, s * 0.12 * fl, 0, 0, 6.283); c.fill();
-    c.fillStyle = '#ffd36b'; c.beginPath(); c.ellipse(s * 0.36, -s * 1.0, s * 0.035, s * 0.06, 0, 0, 6.283); c.fill();
-  }
-  if (type === 's') { // pot-lid shield
-    const sg = c.createRadialGradient(-s * 0.08, -s * 0.42, s * 0.02, 0, -s * 0.36, s * 0.3);
-    sg.addColorStop(0, '#f4f7fb'); sg.addColorStop(1, '#8f99ab');
-    c.fillStyle = sg; c.beginPath(); c.ellipse(0, -s * 0.36, s * 0.3, s * 0.27, 0, 0, 6.283); c.fill();
-    c.strokeStyle = '#6c7487'; c.lineWidth = Math.max(1, s * 0.025); c.stroke();
-    c.fillStyle = '#3d3f4a'; c.beginPath(); c.arc(0, -s * 0.36, s * 0.05, 0, 6.283); c.fill();
-  }
-  if (type === 'h' && st.armor > 0) drawThimble(c, 0, -s * 0.86, s);
-  if (type === 'z') { // red beanie with a pom-pom + scarf
-    c.fillStyle = '#d4263f'; c.beginPath(); c.arc(0, -s * 0.8, s * 0.17, Math.PI, 6.283); c.fill();
-    c.fillStyle = '#ffffff'; c.fillRect(-s * 0.18, -s * 0.82, s * 0.36, s * 0.05);
-    c.beginPath(); c.arc(0, -s * 0.99, s * 0.06, 0, 6.283); c.fill();
-    c.fillStyle = '#2f80ed'; c.fillRect(-s * 0.16, -s * 0.6, s * 0.32, s * 0.06); c.fillRect(s * 0.06, -s * 0.6, s * 0.07, s * 0.2);
-  }
-  if (type === 'g' && !st.flying) { // the present
-    c.fillStyle = '#d4263f'; c.fillRect(-s * 0.25, -s * 0.6, s * 0.5, s * 0.42);
-    c.fillStyle = 'rgba(0,0,0,0.15)'; c.fillRect(-s * 0.25, -s * 0.24, s * 0.5, s * 0.06);
-    c.fillStyle = '#ffd36b'; c.fillRect(-s * 0.04, -s * 0.6, s * 0.08, s * 0.42); c.fillRect(-s * 0.25, -s * 0.43, s * 0.5, s * 0.07);
-    c.beginPath(); c.ellipse(-s * 0.08, -s * 0.64, s * 0.08, s * 0.05, -0.5, 0, 6.283); c.ellipse(s * 0.08, -s * 0.64, s * 0.08, s * 0.05, 0.5, 0, 6.283); c.fill();
-  }
-  if (type === 'd') { // Karaganda miner: helmet + headlamp + pickaxe
-    c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.05);
-    c.beginPath(); c.moveTo(-s * 0.33, -s * 0.6); c.lineTo(-s * 0.45, -s * 1.05); c.stroke();
-    c.strokeStyle = '#8b93a5'; c.lineWidth = Math.max(1.5, s * 0.05);
-    c.beginPath(); c.moveTo(-s * 0.62, -s * 0.98); c.quadraticCurveTo(-s * 0.45, -s * 1.1, -s * 0.28, -s * 1.02); c.stroke();
-    c.fillStyle = '#f5c518'; c.beginPath(); c.arc(0, -s * 0.84, s * 0.19, Math.PI, 6.283); c.fill(); c.fillRect(-s * 0.22, -s * 0.86, s * 0.44, s * 0.05);
-    c.fillStyle = '#fffbe0'; c.beginPath(); c.arc(0, -s * 0.94, s * 0.05, 0, 6.283); c.fill();
-    c.fillStyle = 'rgba(255,240,160,0.3)'; c.beginPath(); c.arc(0, -s * 0.94, s * 0.14, 0, 6.283); c.fill();
-  }
-  if (type === 'b') { // toy drum + sticks
-    const hitA = Math.sin(t * 10) * 0.5;
-    c.fillStyle = '#d4263f'; c.beginPath(); c.ellipse(0, -s * 0.3, s * 0.24, s * 0.18, 0, 0, 6.283); c.fill();
-    c.fillStyle = '#f4ecdc'; c.beginPath(); c.ellipse(0, -s * 0.4, s * 0.24, s * 0.08, 0, 0, 6.283); c.fill();
-    c.strokeStyle = '#ffd36b'; c.lineWidth = Math.max(1, s * 0.025); c.beginPath();
-    for (let k = 0; k < 5; k++) { const xx = -s * 0.2 + k * s * 0.1; c.moveTo(xx, -s * 0.36); c.lineTo(xx + s * 0.05, -s * 0.18); }
-    c.stroke();
-    c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.035);
-    c.beginPath(); c.moveTo(-s * 0.3, -s * 0.62); c.lineTo(-s * 0.1, -s * 0.44 - hitA * s * 0.1); c.moveTo(s * 0.3, -s * 0.62); c.lineTo(s * 0.1, -s * 0.44 + hitA * s * 0.1); c.stroke();
-  }
-  if (type === 'K') { // crown + hp pips
-    c.fillStyle = '#ffd36b'; c.beginPath();
-    c.moveTo(-s * 0.15, -s * 0.86); c.lineTo(-s * 0.17, -s * 1.02); c.lineTo(-s * 0.07, -s * 0.94); c.lineTo(0, -s * 1.06);
-    c.lineTo(s * 0.07, -s * 0.94); c.lineTo(s * 0.17, -s * 1.02); c.lineTo(s * 0.15, -s * 0.86); c.closePath(); c.fill();
-    const pips = D().kingHp; // one pip per hit the King can take on this difficulty
-    for (let i = 0; i < pips; i++) { c.fillStyle = i < st.hp ? '#ff5a6a' : 'rgba(255,255,255,0.2)'; c.beginPath(); c.arc((i - (pips - 1) / 2) * s * 0.12, -s * 1.15, s * 0.04, 0, 6.283); c.fill(); }
+  if (type === 'K') {
+    const pips = st.maxHp ?? D().kingHp;
+    for (let i = 0; i < pips; i++) {
+      c.fillStyle = i < st.hp ? '#ff5a6a' : 'rgba(255,255,255,0.2)';
+      c.beginPath(); c.arc((i - (pips - 1) / 2) * s * 0.12, -s * 1.21, s * 0.04, 0, 6.283); c.fill();
+    }
   }
   if (flash) { c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(0, -s * 0.5, s * 0.3, s * 0.5, 0, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
   c.restore();
 }
 
-function quad(pts, fill, stroke) {
-  ctx.beginPath(); pts.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+// The same dimensions drive placement, collision and the projected artwork.
+function drawPiece(pc, ghost = false, time = 0) {
+  const g = PIECES[pc.kind];
+  paintPiece(ctx, pc.kind, (u, v, h = 0) => P(pc.x + (u - .5) * g.w, pc.z + (v - .5) * g.d, h), {
+    ghost, invalid: ghost && !!placeProblem(pc.kind, pc.x, pc.z), time,
+    damage: ghost ? 0 : wallDamageStage(pc.hp, pc.max),
+    remaining: ghost || g.life === undefined ? 1 : Math.max(0, pc.life / g.life),
+  });
 }
-// walls, ramps and ice. ghost = the placement preview during the build phase
-function drawPiece(pc, ghost) {
-  const g = PIECES[pc.kind], x0 = pc.x - g.w / 2, x1 = pc.x + g.w / 2, zn = pc.z - g.d / 2, zf = pc.z + g.d / 2;
-  const bad = ghost && placeProblem(pc.kind, pc.x, pc.z);
-  ctx.save();
-  ctx.globalAlpha = ghost ? 0.55 : pc.kind === 'ice' ? Math.min(1, pc.life / 6) : 1;
-  if (pc.kind === 'ice') {
-    quad([P(x0, zn), P(x1, zn), P(x1, zf), P(x0, zf)], 'rgba(160,215,255,0.78)', 'rgba(230,248,255,0.95)');
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5;
-    for (let k = 0; k < 4; k++) { const z = zn + 0.5 + k; const a = P(pc.x - 0.25, z), b = P(pc.x + 0.15, z + 0.35); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-  } else if (pc.kind === 'ramp') { // low edge near you, rising toward the bottom of the hill
-    const hh = 0.55;
-    quad([P(x0, zn), P(x0, zf), P(x0, zf, hh)], '#9fb2cf');
-    quad([P(x1, zn), P(x1, zf), P(x1, zf, hh)], '#9fb2cf');
-    quad([P(x0, zn), P(x1, zn), P(x1, zf, hh), P(x0, zf, hh)], '#f2f7fd', 'rgba(120,145,185,0.8)');
-    ctx.strokeStyle = '#d4263f'; ctx.lineWidth = 2;
-    for (const k of [0.3, 0.7]) { const a = P(x0 + g.w * k, zn + 0.1, 0.03), b = P(x0 + g.w * k, zf - 0.05, hh - 0.03); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-  } else { // snow-block wall, facing you
-    const hh = 0.75, dmg = pc.hp !== undefined ? pc.hp / pc.max : 1;
-    quad([P(x0, zn, hh), P(x1, zn, hh), P(x1, zf, hh), P(x0, zf, hh)], '#ffffff', 'rgba(120,145,185,0.7)');
-    quad([P(x0, zn), P(x1, zn), P(x1, zn, hh), P(x0, zn, hh)], '#dbe6f4', 'rgba(120,145,185,0.8)');
-    ctx.strokeStyle = 'rgba(120,145,185,0.6)'; ctx.lineWidth = 1;
-    const m1 = P(x0, zn, hh / 2), m2 = P(x1, zn, hh / 2); ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y); ctx.stroke();
-    for (let k = 1; k < 4; k++) { const xx = x0 + (g.w * k) / 4, off = k % 2 ? 0 : hh / 2; const a = P(xx, zn, off), b = P(xx, zn, off + hh / 2); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-    if (dmg < 0.6) { ctx.strokeStyle = 'rgba(40,40,60,0.7)'; ctx.lineWidth = 1.5; const a = P(pc.x - 0.3, zn, hh), b = P(pc.x, zn, hh * 0.5), c = P(pc.x + 0.2, zn, hh * 0.15); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
+
+function buildToolIcons() {
+  for (const el of document.querySelectorAll('[data-tool]')) {
+    const icon = el.querySelector('canvas'), kind = el.dataset.tool;
+    const c = icon.getContext('2d');
+    c.scale(2, 2);
+    const rise = kind === 'wall' ? 5 : kind === 'ramp' ? 10 : 23;
+    const span = kind === 'ice' ? 19 : 35;
+    paintPiece(c, kind, (u, v, h = 0) => ({
+      x: 24 + (u - .5) * span * (1 - v * .13) + v * (kind === 'ice' ? 6 : 4),
+      y: 28 - rise * v - h * 23,
+    }));
   }
-  if (bad) quad([P(x0, zn), P(x1, zn), P(x1, zf), P(x0, zf)], 'rgba(255,80,90,0.25)', 'rgba(255,90,100,0.9)');
-  ctx.restore();
 }
 
 function drawPart(q) {
   const p = P(q.x, q.z, q.h);
   ctx.globalAlpha = Math.max(0, q.life / q.max);
-  ctx.fillStyle = q.color; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, q.size * p.s), 0, 6.283); ctx.fill();
+  const radius = Math.max(1, q.size * p.s);
+  if (q.snowChunk) {
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate((q.max - q.life) * q.spin);
+    ctx.scale(radius, radius);
+    ctx.fillStyle = '#dbeaf4'; ctx.beginPath();
+    ctx.moveTo(-1, -.27); ctx.lineTo(-.34, -.91); ctx.lineTo(.76, -.65);
+    ctx.lineTo(.95, .31); ctx.lineTo(.19, .75); ctx.lineTo(-.8, .52); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8eafc9'; ctx.beginPath();
+    ctx.moveTo(-.8, .52); ctx.lineTo(.02, .11); ctx.lineTo(.95, .31); ctx.lineTo(.19, .75); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.fillStyle = q.color; ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, 6.283); ctx.fill();
+  }
   ctx.globalAlpha = 1;
 }
 function drawPops() {
@@ -1148,55 +1191,193 @@ function drawDark(time) {
 
 // in-game minutes since 00:00 on the night clock (CLOCK_START:00 -> 24:00 over GAME_TIME)
 function clockMinutes() { return CLOCK_START * 60 + Math.floor(Math.min(S.t, GAME_TIME) / GAME_TIME * (24 - CLOCK_START) * 60); }
+const HUD = {
+  cream: '#f7ead5', gold: '#efca8f', rim: '#ad8559', frost: '#bce1ef',
+  body: '"Trebuchet MS", system-ui, sans-serif',
+};
+
+function hudPanel(x, y, w, h, { wood = false, rim = HUD.rim } = {}) {
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, wood ? '#5c4138f7' : '#283550f7');
+  g.addColorStop(.38, wood ? '#422f32f7' : '#1b2740f7');
+  g.addColorStop(1, '#101a2df7');
+  ctx.fillStyle = '#09122366';
+  roundRect(x, y + 3, w, h, 10); ctx.fill();
+  ctx.fillStyle = g; ctx.strokeStyle = rim; ctx.lineWidth = 1;
+  roundRect(x, y, w, h, 9); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#f7d5a225';
+  roundRect(x + 2.5, y + 2.5, w - 5, h - 5, 7); ctx.stroke();
+}
+
+function hudIcon(kind, x, y, size, color = HUD.gold) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size, size);
+  ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = .085; ctx.lineCap = 'round';
+  if (kind === 'tree') {
+    ctx.fillStyle = '#754e40'; ctx.fillRect(-.077, .23, .154, .19);
+    ctx.fillStyle = '#24554e'; ctx.beginPath();
+    ctx.moveTo(0, -.42);
+    ctx.quadraticCurveTo(.05, -.24, .24, -.11); ctx.lineTo(.13, -.115);
+    ctx.quadraticCurveTo(.19, .045, .34, .13); ctx.lineTo(.23, .13);
+    ctx.quadraticCurveTo(.29, .235, .43, .30); ctx.quadraticCurveTo(0, .46, -.43, .30);
+    ctx.quadraticCurveTo(-.28, .24, -.23, .13); ctx.lineTo(-.34, .13);
+    ctx.quadraticCurveTo(-.19, .04, -.13, -.115); ctx.lineTo(-.24, -.11);
+    ctx.quadraticCurveTo(-.07, -.23, 0, -.42); ctx.fill();
+    ctx.strokeStyle = '#afdbd7'; ctx.lineWidth = .046;
+    ctx.beginPath(); ctx.moveTo(-.18, -.10); ctx.quadraticCurveTo(-.06, -.15, 0, -.28);
+    ctx.moveTo(-.30, .12); ctx.quadraticCurveTo(-.15, .13, -.08, -.02);
+    ctx.moveTo(-.37, .29); ctx.quadraticCurveTo(-.21, .32, -.14, .19); ctx.stroke();
+    ctx.fillStyle = HUD.gold; ctx.beginPath(); ctx.arc(0, -.39, .064, 0, Math.PI * 2);
+    ctx.arc(.17, .15, .035, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#dc7974'; ctx.beginPath(); ctx.arc(-.082, .22, .040, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'clock') {
+    ctx.beginPath(); ctx.arc(0, 0, .385, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -.25); ctx.lineTo(0, 0); ctx.lineTo(.17, .07); ctx.stroke();
+  } else if (kind === 'star') {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? .195 : .44;
+      if (i) ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.moveTo(0, -.44);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (kind === 'crown') {
+    ctx.beginPath(); ctx.moveTo(-.38, -.22); ctx.lineTo(-.18, -.08); ctx.lineTo(0, -.32);
+    ctx.lineTo(.18, -.08); ctx.lineTo(.38, -.22); ctx.lineTo(.27, .26); ctx.lineTo(-.27, .26); ctx.closePath(); ctx.fill();
+  } else if (kind === 'coal') {
+    ctx.beginPath(); ctx.moveTo(-.38, .15); ctx.lineTo(-.29, -.22); ctx.lineTo(.15, -.37);
+    ctx.lineTo(.38, -.02); ctx.lineTo(.2, .30); ctx.lineTo(-.22, .32); ctx.closePath(); ctx.fill();
+  } else if (kind === 'dark') {
+    ctx.beginPath(); ctx.moveTo(.17, -.34); ctx.bezierCurveTo(-.45, -.40, -.49, .43, .19, .34);
+    ctx.quadraticCurveTo(-.18, .11, .17, -.34); ctx.fill();
+  } else if (kind === 'ice') {
+    ctx.beginPath(); ctx.moveTo(0, -.40); ctx.lineTo(.28, 0); ctx.lineTo(0, .39);
+    ctx.lineTo(-.28, 0); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -.40); ctx.lineTo(0, .39); ctx.stroke();
+  } else {
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(0, -.38); ctx.lineTo(0, .38);
+      ctx.moveTo(0, -.22); ctx.lineTo(-.12, -.31); ctx.moveTo(0, -.22); ctx.lineTo(.12, -.31);
+      ctx.stroke(); ctx.rotate(Math.PI / 3);
+    }
+  }
+  ctx.restore();
+}
+
+function hudText(text, x, y, size, color = HUD.cream, align = 'left', width) {
+  ctx.font = `800 ${size}px ${HUD.body}`;
+  ctx.fillStyle = color; ctx.textAlign = align;
+  if (width === undefined) ctx.fillText(text, x, y); else ctx.fillText(text, x, y, width);
+}
+
 function drawHud(time) {
   if (S.mode === 'title') return;
-  const fs = Math.max(14, Math.min(22, H * 0.035));
+  ctx.save();
+  const narrow = W < 560, short = H <= 460;
+  const fs = short ? 14 : narrow ? 15 : 18;
+  const margin = narrow ? 8 : 12, top = short ? 6 : 9;
+  const h = short ? 30 : narrow ? 32 : 38;
+  const cy = top + h / 2;
   ctx.textBaseline = 'middle';
-  // night clock, FNAF-style: CLOCK_START:00 -> 00:00 compressed into GAME_TIME real seconds
-  const left = Math.max(0, GAME_TIME - S.t);
-  const tot = clockMinutes();
-  const hh = Math.floor(tot / 60) % 24, mm = tot % 60;
-  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  const fl = Math.max(0, S.clockFlash || 0);                   // a new hour: the clock swells and glows gold
-  pill(W / 2, fs * 1.3 * (1 + 0.25 * fl), '🕛 ' + clock, fs * 1.1 * (1 + 0.35 * fl), left < 15 || fl > 0 ? '#ffd36b' : '#f6efe0');
-  // lives (trees) + score
-  const row2 = W < 620 ? fs * 3.3 : fs * 1.3; // narrow screens: lives + score go under the clock
+
   const maxLives = D().lives;
-  pill(0, row2, maxLives <= 10 ? '🎄'.repeat(S.lives) + '·'.repeat(maxLives - S.lives) : `🎄 ${S.lives}/${maxLives}`, fs * (W < 620 ? 0.85 : 1), '#fff', 'left');
-  pill(W - fs * 3.5, row2, '★ ' + S.score, fs, '#ffd36b');
-  if (S.ev) { // active event: name + seconds left
-    const name = tr('ev_' + S.ev.type).split('!')[0];
-    pill(W / 2, W < 620 ? fs * 5.3 : fs * 3.3, name + ' · ' + Math.max(0, Math.ceil(S.ev.dur - S.ev.t)) + 's', fs * 0.85, '#bfe9ff');
-  }
-  // snow supply
-  const bw = Math.min(W * 0.36, 260), bh = fs * 0.7, bx = 14, by = H - bh - 16;
-  ctx.fillStyle = 'rgba(9,20,42,0.75)'; roundRect(bx - 6, by - fs * 1.3, bw + 12, bh + fs * 1.3 + 8, 10); ctx.fill();
-  ctx.fillStyle = '#cfe3ff'; ctx.font = `700 ${fs * 0.75}px system-ui, sans-serif`; ctx.textAlign = 'left';
-  ctx.fillText('❄ ' + Math.floor(S.supply) + ' / ' + SUPPLY_MAX, bx, by - fs * 0.6);
-  ctx.fillStyle = 'rgba(255,255,255,0.12)'; roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
-  ctx.fillStyle = S.supply < 1 ? '#ff8a8a' : '#e9f2ff'; roundRect(bx, by, Math.max(bh, (bw * S.supply) / SUPPLY_MAX), bh, bh / 2); ctx.fill();
-  if (S.intro && !S.build) drawIntro(time, fs);
-  if (S.banner) {
-    const b = S.banner, a = Math.min(1, b.life / 0.4, (b.max - b.life) / 0.15 + 0.05);
-    ctx.globalAlpha = a; ctx.textAlign = 'center';
-    let big = Math.max(30, Math.min(64, W * 0.07)) * (1 + 0.15 * Math.max(0, 1 - (b.max - b.life) / 0.2));
-    const font = (px) => `900 ${px}px "Trebuchet MS", system-ui, sans-serif`;
-    ctx.font = font(big);
-    // long texts (hints) must fit the screen: shrink, wrap to at most 2 lines, shrink again if still too wide
-    let lines = [b.text];
-    if (ctx.measureText(b.text).width > W * 0.92) {
-      big *= 0.6; ctx.font = font(big);
-      const cut = b.text.indexOf('! '); // prefer breaking between sentences
-      lines = cut > 0 ? [b.text.slice(0, cut + 1), b.text.slice(cut + 2)] : wrapText(b.text, W * 0.92).slice(0, 2);
-      const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      if (widest > W * 0.92) { big *= (W * 0.92) / widest; ctx.font = font(big); }
-    }
-    ctx.lineWidth = Math.max(4, big * 0.13); ctx.strokeStyle = 'rgba(20,8,30,0.8)'; ctx.fillStyle = b.color;
-    lines.forEach((l, k) => { const y = H * 0.3 + (k - (lines.length - 1) / 2) * big * 1.15; ctx.strokeText(l, W / 2, y); ctx.fillText(l, W / 2, y); });
+  const numericLives = narrow || maxLives > 10;
+  const lifeWidth = numericLives ? 73 : 19 * maxLives + 17;
+  hudPanel(margin, top, lifeWidth, h, { wood: true });
+  if (numericLives) {
+    hudIcon('tree', margin + 15, cy, 17);
+    hudText(`${S.lives} / ${maxLives}`, margin + 27, cy + 1, fs - 2, HUD.cream, 'left', lifeWidth - 31);
+  } else for (let i = 0; i < maxLives; i++) {
+    ctx.globalAlpha = i < S.lives ? 1 : .25;
+    hudIcon('tree', margin + 17 + i * 19, cy, 18);
     ctx.globalAlpha = 1;
   }
-  ctx.textBaseline = 'alphabetic';
+
+  const tot = clockMinutes(), left = GAME_TIME - S.t;
+  const clock = `${String(Math.floor(tot / 60) % 24).padStart(2, '0')}:${String(tot % 60).padStart(2, '0')}`;
+  const flash = Math.max(0, S.clockFlash || 0);
+  const clockWidth = narrow ? 88 : 108, clockX = (W - clockWidth) / 2;
+  hudPanel(clockX, top, clockWidth, h, { rim: flash > 0 ? '#f8d68b' : HUD.rim });
+  hudIcon('clock', clockX + 17, cy, 15);
+  hudText(clock, clockX + 30, cy + 1, fs + 3 + flash, left < 15 || flash > 0 ? HUD.gold : HUD.cream, 'left', clockWidth - 36);
+
+  const score = String(S.score);
+  const scoreWidth = Math.max(narrow ? 64 : 78, Math.min(narrow ? 92 : 140, score.length * fs * .6 + 31));
+  const scoreX = W - margin - scoreWidth;
+  hudPanel(scoreX, top, scoreWidth, h, { wood: true });
+  hudIcon('star', scoreX + 15, cy, 16);
+  hudText(score, W - margin - 10, cy + 1, fs, HUD.gold, 'right', scoreWidth - 31);
+
+  const secondary = top + h + 8;
+  if (S.ev) drawWeather(secondary, fs);
+  drawSupply(margin, short, narrow, fs);
+  const king = S.mode === 'play' && S.mice.find((m) => m.type === 'K' && !m.dead);
+  if (king && !S.build) drawKingHealth(king, fs, narrow, short);
+  if (S.intro && !S.build) drawIntro(time, fs, secondary + (S.ev ? 32 : 0));
+  if (S.banner) {
+    const b = S.banner, a = Math.min(1, b.life / .4, (b.max - b.life) / .15 + .05);
+    ctx.globalAlpha = a;
+    const size = Math.max(16, Math.min(27, fs * 1.38));
+    ctx.font = `800 ${size}px ${HUD.body}`;
+    const lines = wrapText(b.text, W * .84).slice(0, 3);
+    const w = Math.min(W - 20, Math.max(...lines.map((line) => ctx.measureText(line).width)) + 30);
+    const height = lines.length * (size + 3) + 12;
+    const y = Math.max(H * .28, secondary + (S.ev ? 32 : 0) + (S.intro && !S.build ? 85 : 3));
+    hudPanel((W - w) / 2, y, w, height);
+    lines.forEach((line, i) => hudText(line, W / 2, y + 7 + (i + .5) * (size + 3), size, b.color, 'center', w - 20));
+  }
+  ctx.restore();
 }
+
+function drawWeather(y, fs) {
+  const event = S.ev;
+  const name = tr('ev_' + event.type).split('!')[0].replace(/^[^\p{L}\p{N}]+/u, '');
+  const label = `${name} · ${Math.max(0, Math.ceil(event.dur - event.t))}s`;
+  const color = { snow: '#d5f5f7', ice: '#8ee1ef', dark: '#d8c1ed', coal: '#f1bf91' }[event.type];
+  ctx.font = `800 ${fs - 3}px ${HUD.body}`;
+  const w = Math.min(W - 22, ctx.measureText(label).width + 41);
+  const x = (W - w) / 2;
+  hudPanel(x, y, w, 25, { rim: color });
+  hudIcon(event.type, x + 14, y + 12.5, 14, color);
+  hudText(label, x + 27, y + 13, fs - 3, color, 'left', w - 33);
+}
+
+function drawSupply(x, short, narrow, fs) {
+  const w = Math.min(narrow ? 135 : 200, W * .42), h = short ? 37 : 45;
+  const y = H - h - (short ? 8 : 12);
+  const low = S.supply < 1;
+  hudPanel(x, y, w, h, { rim: '#91bed1' });
+  hudIcon('snow', x + 14, y + 13, 14, HUD.frost);
+  hudText(`${Math.floor(S.supply)} / ${SUPPLY_MAX}`, x + 25, y + 13, fs - 2, low ? '#ffa6a0' : HUD.cream);
+  const inset = 8, barWidth = w - inset * 2, barY = y + h - 17, barH = 9;
+  ctx.fillStyle = '#0c182b'; ctx.strokeStyle = '#9ecde18e'; ctx.lineWidth = 1;
+  roundRect(x + inset, barY, barWidth, barH, 4); ctx.fill(); ctx.stroke();
+  const filled = barWidth * S.supply / SUPPLY_MAX;
+  if (filled > 0) {
+    const ice = ctx.createLinearGradient(0, barY, 0, barY + barH);
+    ice.addColorStop(0, low ? '#ffc5b4' : '#f4fbf8');
+    ice.addColorStop(.45, low ? '#e88d8b' : '#b9e4ef');
+    ice.addColorStop(1, low ? '#ba535d' : '#6daccd');
+    ctx.fillStyle = ice;
+    roundRect(x + inset, barY, filled, barH, 4); ctx.fill();
+  }
+}
+
+function drawKingHealth(king, fs, narrow, short) {
+  const max = D().kingHp, w = Math.min(228, W * .58), x = (W - w) / 2;
+  const y = H - (narrow ? 103 : short ? 43 : 51);
+  const command = king.commandLeft > 0;
+  const color = command ? '#ffd797' : king.enraged ? '#ff9a80' : '#ed9baf';
+  const label = command ? 'king_command' : king.rageNotice > 0 ? 'king_rage' : 'king';
+  const full = `${tr(label)}  ${king.hp}/${max}`;
+  const bar = (w - 18 - (max - 1) * 3) / max;
+  hudPanel(x, y, w, 37, { wood: true, rim: color });
+  hudIcon('crown', x + 16, y + 13, 15, color);
+  hudText(full, x + 28, y + 13, fs - 4, color, 'left', w - 36);
+  for (let i = 0; i < max; i++) {
+    ctx.fillStyle = i < king.hp ? color : '#e9b6c528';
+    roundRect(x + 9 + i * (bar + 3), y + 24, bar, 5, 2); ctx.fill();
+  }
+}
+
 function wrapText(text, maxW) {
   const words = text.split(' '), lines = [];
   let line = '';
@@ -1204,32 +1385,26 @@ function wrapText(text, maxW) {
   if (line) lines.push(line);
   return lines;
 }
-function drawIntro(time, fs) {
-  const it = S.intro, a = Math.max(0, Math.min(1, it.life / 0.4, (it.max - it.life) / 0.3 + 0.05));
-  const w = Math.min(W * 0.92, 420), hgt = fs * 4.4, x = W / 2 - w / 2, y = W < 620 ? fs * 4.6 : fs * 2.7;
-  const slide = (1 - Math.min(1, (it.max - it.life) / 0.3)) * -20;
-  ctx.globalAlpha = a;
-  ctx.fillStyle = 'rgba(9,20,42,0.92)'; roundRect(x, y + slide, w, hgt, 14); ctx.fill();
-  ctx.strokeStyle = '#f2b84b'; ctx.lineWidth = 2; ctx.stroke();
-  const fig = hgt * 0.78;
-  drawMouseFigure(ctx, it.type, x + fig * 0.62, y + slide + hgt - fs * 0.45, fig, time * 4, false, 0, figState(it.type));
+function drawIntro(time, fs, y) {
+  const it = S.intro;
+  const age = it.max - it.life;
+  const w = Math.min(W - 20, 348), x = (W - w) / 2;
+  const h = 72, tx = x + 67, tw = w - 77;
+  y -= (1 - Math.min(1, age / .25)) * 10;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, it.life / .4, age / .3 + .05));
+  hudPanel(x, y, w, h);
+  ctx.fillStyle = '#49687977';
+  roundRect(x + 7, y + 7, 51, 58, 8); ctx.fill();
+  drawMouseFigure(ctx, it.type, x + 32, y + 60, 40, time * 3, false, 0, figState(it.type));
   const [name, tip] = mname(it.type);
-  const tx = x + fig * 1.25, tw = w - fig * 1.25 - 12;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#f2b84b'; ctx.font = `800 ${fs * 0.62}px system-ui, sans-serif`; ctx.fillText(tr('newMouse').toUpperCase(), tx, y + slide + fs * 1.05);
-  ctx.fillStyle = '#ffffff'; ctx.font = `800 ${fs * 0.95}px system-ui, sans-serif`; ctx.fillText(name, tx, y + slide + fs * 2.1);
-  ctx.fillStyle = '#cfe3ff'; ctx.font = `600 ${fs * 0.68}px system-ui, sans-serif`;
-  wrapText(tip, tw).slice(0, 2).forEach((ln, k) => ctx.fillText(ln, tx, y + slide + fs * 2.95 + k * fs * 0.85));
-  ctx.globalAlpha = 1; ctx.textBaseline = 'middle';
+  hudText(tr('newMouse').toUpperCase(), tx, y + 13, 10, HUD.gold, 'left', tw);
+  hudText(name, tx, y + 30, fs - 1, HUD.cream, 'left', tw);
+  ctx.font = `800 11px ${HUD.body}`;
+  wrapText(tip, tw).slice(0, 2).forEach((line, i) => hudText(line, tx, y + 46 + i * 13, 11, '#c9d8e7', 'left', tw));
+  ctx.restore();
 }
-function pill(x, y, text, fs, color, align) {
-  ctx.font = `800 ${fs}px system-ui, sans-serif`;
-  const w = ctx.measureText(text).width + fs * 1.2;
-  const lx = align === 'left' ? 10 : x - w / 2;
-  ctx.fillStyle = 'rgba(9,20,42,0.75)'; roundRect(lx, y - fs * 0.8, w, fs * 1.6, fs * 0.8); ctx.fill();
-  ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.fillText(text, lx + w / 2, y + 1);
-}
-function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function roundRect(x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 // ------------------------------------------------------------------ input
 function aimFrom(e) { const w = screenToWorld(e.clientX, e.clientY); S.aim.x = w.x; S.aim.z = w.z; }
@@ -1254,10 +1429,12 @@ window.addEventListener('keydown', (e) => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); }); // phone locked / tab switched
 
-function toggleMute() { audio.setMuted(!audio.isMuted()); document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊'; }
+function syncMuteButton() { document.getElementById('mute').setAttribute('aria-pressed', String(audio.isMuted())); }
+function toggleMute() { audio.setMuted(!audio.isMuted()); syncMuteButton(); }
 document.getElementById('mute').onclick = () => { audio.resume(); toggleMute(); };
-document.getElementById('btn-play').onclick = () => { audio.resume(); audio.sfx.click(); startGame(); };
-document.getElementById('btn-again').onclick = () => { audio.sfx.click(); startGame(); };
+const bossPreview = new URLSearchParams(window.location.search).get('boss') === '1';
+document.getElementById('btn-play').onclick = () => { audio.resume(); audio.sfx.click(); startGame({ bossTest: bossPreview }); };
+document.getElementById('btn-again').onclick = () => { audio.sfx.click(); startGame({ bossTest: bossPreview }); };
 document.getElementById('pause').onclick = () => { audio.sfx.click(); pauseGame(); };
 document.getElementById('btn-resume').onclick = () => { audio.sfx.click(); resumeGame(); };
 document.getElementById('btn-menu').onclick = () => { audio.sfx.click(); toMenu(); };
@@ -1269,12 +1446,16 @@ function buildAlmanac() {
   const grid = document.getElementById('mice-grid');
   grid.innerHTML = '';
   for (const ty of ALMANAC) {
-    const el = document.createElement('div'); el.className = 'mouse';
-    const c = document.createElement('canvas'), px = 64, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = px * dpr; c.height = px * dpr; c.style.width = c.style.height = px + 'px';
+    const el = document.createElement('article'); el.className = ty === 'K' ? 'mouse royal' : 'mouse';
+    const c = document.createElement('canvas'), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = 144, height = 96;
+    c.width = width * dpr; c.height = height * dpr;
+    c.setAttribute('aria-hidden', 'true');
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const sz = ty === 'K' ? 34 : ty === 'i' ? 30 : 48;
-    drawMouseFigure(g, ty, px / 2, px - 6, sz, 1, false, 0, figState(ty));
+    const sz = ty === 'K' ? 69 : ty === 'i' ? 47 : ty === 't' ? 65 : 70;
+    const state = figState(ty);
+    if (ty === 'K') state.hp = state.maxHp = DIFFS[diff].kingHp;
+    drawMouseFigure(g, ty, width / 2, height - 7, sz, 1, false, 0, state);
     const [name, tip] = mname(ty);
     const txt = document.createElement('div');
     const nb = document.createElement('b'); nb.textContent = name;
@@ -1289,7 +1470,7 @@ document.querySelectorAll('[data-tool]').forEach((el) => { el.onclick = () => {
 document.getElementById('tut-skip').onclick = () => { audio.sfx.click(); finishTut(); };
 document.getElementById('btn-tut').onclick = () => { try { localStorage.removeItem(TUT_KEY); } catch (e) { /* ignore */ } audio.resume(); audio.sfx.click(); startGame(); };
 document.getElementById('bb-go').onclick = () => { audio.sfx.click(); endBuild(); };
-document.getElementById('btn-mice').onclick = () => { audio.sfx.click(); document.getElementById('card-start').classList.add('hidden'); document.getElementById('card-mice').classList.remove('hidden'); };
+document.getElementById('btn-mice').onclick = () => { audio.sfx.click(); buildAlmanac(); document.getElementById('card-start').classList.add('hidden'); document.getElementById('card-mice').classList.remove('hidden'); };
 document.getElementById('btn-back').onclick = () => { audio.sfx.click(); document.getElementById('card-mice').classList.add('hidden'); document.getElementById('card-start').classList.remove('hidden'); };
 
 // ------------------------------------------------------------------ loop
@@ -1301,8 +1482,8 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.addEventListener('resize', resize);
-resize(); applyLang(); buildAlmanac();
-document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊';
+resize(); applyLang(); buildAlmanac(); buildToolIcons();
+syncMuteButton();
 requestAnimationFrame(frame);
 
 // test / debug hook
@@ -1315,4 +1496,4 @@ function setDiff(d) {
 }
 document.querySelectorAll('[data-diff]').forEach((b) => { b.onclick = () => { audio.sfx.click(); setDiff(b.dataset.diff); }; });
 setDiff(diff);
-window.__pov = { setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };
+window.__pov = { setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES, startActTest, startKingTest: () => startGame({ bossTest: true }) };
