@@ -14,6 +14,9 @@ const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a ses
 const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midnight bell) over GAME_TIME
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 const LIVES = 8;
+// mice looked tiny on phones: draw them bigger (more on small screens) and grow the hitbox a bit so a hit matches what you see
+const MOUSE_HIT = 1.15;
+const mouseVis = () => (Math.min(W, H) < 500 ? 1.35 : 1.15);
 const SUPPLY_MAX = 10, SUPPLY_REGEN = 2.0; // snow per second: empty -> full in 5 s
 const BALL = {
   minR: 0.45, maxPackR: 1.3, packRate: 0.75, packCost: 2.5, // r grows packRate/s while holding, costs packCost snow/s
@@ -57,7 +60,7 @@ const PACKS = [[12, 5], [45, 6], [78, 7], [128, 8]].map(([at, n]) => [at * TS, n
 // ------------------------------------------------------------------ i18n (tiny)
 const STR = {
   ru: { feel: 'Прототип · проверка ощущений', title: 'Снежная лавина', sub: 'Щелкунчик держит вершину террикона. Мыши лезут к ёлке — продержись до полуночи!',
-    how1: 'Зажми — лепи снежок (дольше держишь — больше ком)', how2: 'Веди мышью или пальцем — целься', how3: 'Отпусти — ком катится вниз и растёт на свежем снегу',
+    how1: 'Зажми — лепи снежок (дольше держишь — больше ком)', how2: 'Веди мышью или пальцем — целься', how3: 'Отпусти — ком катится вниз: растёт на белом снегу, тает на чёрном угле', coal: 'Чёрное — уголь: тут ком тает! Кати по снегу',
     how4: 'Мыши с факелами топят снег. Мышей со щитом сбивает только большой ком', play: 'Играть', win: 'Полночь! Ёлка спасена', lose: 'Мыши добрались до ёлки',
     again: 'Ещё раз', score: 'Очки', best: 'Рекорд', portrait: 'Совет: поверни телефон горизонтально', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Мышиный король!',
     detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}', newMouse: 'Новая мышь!', almanac: 'Все мыши', back: 'Назад', buildTitle: 'Стройка', go: 'В бой ▶', wall: 'Стена', ramp: 'Трамплин', ice: 'Лёд', buildBanner: 'Стройка!', wave: 'Волна {n}/{N}',
@@ -71,7 +74,7 @@ const STR = {
     tut_aim: 'Веди к трамплину — красный круг покажет, где упадёт ком. Отпусти!', tut_watch: 'Лавина! Так сбивают даже мышей со щитами.',
     tut_done: 'Готово! Продержись до полуночи. Каждая новая мышь покажет, как её победить.' },
   en: { feel: 'Prototype · feel test', title: 'Snow Avalanche', sub: 'The Nutcracker holds the top of the terricon. Mice are climbing to the tree — hold until midnight!',
-    how1: 'Hold to pack a snowball (hold longer = bigger)', how2: 'Move the mouse or your finger to aim', how3: 'Release — it rolls downhill and grows on fresh snow',
+    how1: 'Hold to pack a snowball (hold longer = bigger)', how2: 'Move the mouse or your finger to aim', how3: 'Release — it rolls downhill: grows on white snow, melts on black coal', coal: 'Black is coal: your ball melts here! Roll on snow',
     how4: 'Torch mice melt the snow. Shield mice only fall to a big ball', play: 'Play', win: 'Midnight! The tree is safe', lose: 'The mice reached the tree',
     again: 'Play again', score: 'Score', best: 'Best', portrait: 'Tip: turn your phone sideways', combo: 'COMBO ×{n}', strike: 'STRIKE!', king: 'The Mouse King!',
     detail: 'Mice knocked down: {k} · best combo: ×{c}', newMouse: 'New mouse!', almanac: 'All mice', back: 'Back', buildTitle: 'Build', go: 'Go ▶', wall: 'Wall', ramp: 'Ramp', ice: 'Ice', buildBanner: 'Build!', wave: 'Wave {n}/{N}',
@@ -85,7 +88,7 @@ const STR = {
     tut_aim: 'Slide to aim at the ramp — the red ring shows where it lands. Let go!', tut_watch: 'Avalanche! That knocks down even shield mice.',
     tut_done: 'You’re ready! Hold out until midnight. Each new mouse shows how to beat it.' },
   kk: { feel: 'Прототип · сезімді тексеру', title: 'Қар көшкіні', sub: 'Жаңғақ шағушы террикон басын қорғайды. Тышқандар шыршаға өрмелеп келеді — түн ортасына дейін шыда!',
-    how1: 'Басып тұр — қар домалағын жаса (ұзақ ұстасаң — үлкен)', how2: 'Тінтуірмен немесе саусақпен бағытта', how3: 'Жібер — домалақ төмен домалап, жаңа қарда үлкейеді',
+    how1: 'Басып тұр — қар домалағын жаса (ұзақ ұстасаң — үлкен)', how2: 'Тінтуірмен немесе саусақпен бағытта', how3: 'Жібер — домалақ төмен домалайды: ақ қарда үлкейеді, қара көмірде ериді', coal: 'Қара — көмір: мұнда домалақ ериді! Қармен домалат',
     how4: 'Алауы бар тышқандар қарды ерітеді. Қалқанды тышқанды тек үлкен домалақ құлатады', play: 'Ойнау', win: 'Түн ортасы! Шырша аман', lose: 'Тышқандар шыршаға жетті',
     again: 'Қайта ойнау', score: 'Ұпай', best: 'Рекорд', portrait: 'Кеңес: телефонды көлденең бұр', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Тышқандар патшасы!',
     detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}', newMouse: 'Жаңа тышқан!', almanac: 'Барлық тышқандар', back: 'Артқа', buildTitle: 'Құрылыс', go: 'Шайқас ▶', wall: 'Қабырға', ramp: 'Трамплин', ice: 'Мұз', buildBanner: 'Құрылыс!', wave: 'Толқын {n}/{N}',
@@ -299,7 +302,11 @@ function updateBalls(dt) {
       if (!b.air && !onIce) {
         const ci = cellIndex(b.x, b.z), snow = ci >= 0 ? S.snow[ci] : 0;
         let V = b.r ** 3;
-        if (snow > 0.15) V += d * BALL.grow * snow; else V -= d * BALL.chip;
+        if (snow > 0.15) V += d * BALL.grow * snow; else {
+          V -= d * BALL.chip;
+          // first time a ball shrinks on bare coal this game: say why (the twist must read without a teammate explaining it)
+          if (!S.coalHint && !S.tut && b.age > 0.4 && !S.banner) { S.coalHint = true; S.banner = { text: tr('coal'), life: 3.2, max: 3.2, color: '#bfe9ff' }; }
+        }
         b.r = Math.cbrt(Math.max(0, V));
         eatSnow(b.x, b.z, b.r * 0.85, d * BALL.eat);
         if (Math.random() < d * 2) puff(b.x + (Math.random() - 0.5) * b.r, b.z - b.r * 0.4, 0.1, 1, snow > 0.15 ? '#ffffff' : '#45434d');
@@ -307,7 +314,7 @@ function updateBalls(dt) {
       if (b.r < 0.2) { b.dead = true; puff(b.x, b.z, 0.3, 10, '#dfe9f7'); continue; }
       // mice
       if (!b.air) for (const m of S.mice) {
-        if (m.dead || m.under || m.jumpT > 0 || m.imm > 0 || Math.abs(m.z - b.z) > b.r + m.d.rad || Math.hypot(m.x - b.x, m.z - b.z) > b.r + m.d.rad) continue;
+        if (m.dead || m.under || m.jumpT > 0 || m.imm > 0 || Math.abs(m.z - b.z) > b.r + m.d.rad * MOUSE_HIT || Math.hypot(m.x - b.x, m.z - b.z) > b.r + m.d.rad * MOUSE_HIT) continue;
         hitMouse(b, m);
         if (b.dead) break;
       }
@@ -836,7 +843,7 @@ function drawMouse(m, time) {
     return;
   }
   const jump = m.jumpT > 0 ? Math.sin((1 - m.jumpT / 0.7) * Math.PI) * 1.6 : 0;
-  const q = P(m.x, m.z, jump), s = q.s * m.d.h;
+  const q = P(m.x, m.z, jump), s = q.s * m.d.h * mouseVis();
   if (m.type === 't') { // torch glow on the snow
     const gl = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.s * 1.4);
     gl.addColorStop(0, 'rgba(255,140,50,0.35)'); gl.addColorStop(1, 'rgba(255,140,50,0)');
@@ -857,7 +864,7 @@ function drawMouse(m, time) {
 }
 
 function drawFlyer(f, time) {
-  const p = P(f.x, f.z, f.h), s = p.s * f.d.h;
+  const p = P(f.x, f.z, f.h), s = p.s * f.d.h * mouseVis();
   ctx.globalAlpha = Math.max(0, 1 - f.age / 1.8);
   if (f.type === 'cap') { // a popped-off thimble spinning away
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(f.rot);
@@ -1061,9 +1068,20 @@ function drawHud(time) {
   if (S.banner) {
     const b = S.banner, a = Math.min(1, b.life / 0.4, (b.max - b.life) / 0.15 + 0.05);
     ctx.globalAlpha = a; ctx.textAlign = 'center';
-    const big = Math.max(30, Math.min(64, W * 0.07)) * (1 + 0.15 * Math.max(0, 1 - (b.max - b.life) / 0.2));
-    ctx.font = `900 ${big}px "Trebuchet MS", system-ui, sans-serif`;
-    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(20,8,30,0.8)'; ctx.strokeText(b.text, W / 2, H * 0.3); ctx.fillStyle = b.color; ctx.fillText(b.text, W / 2, H * 0.3);
+    let big = Math.max(30, Math.min(64, W * 0.07)) * (1 + 0.15 * Math.max(0, 1 - (b.max - b.life) / 0.2));
+    const font = (px) => `900 ${px}px "Trebuchet MS", system-ui, sans-serif`;
+    ctx.font = font(big);
+    // long texts (hints) must fit the screen: shrink, wrap to at most 2 lines, shrink again if still too wide
+    let lines = [b.text];
+    if (ctx.measureText(b.text).width > W * 0.92) {
+      big *= 0.6; ctx.font = font(big);
+      const cut = b.text.indexOf('! '); // prefer breaking between sentences
+      lines = cut > 0 ? [b.text.slice(0, cut + 1), b.text.slice(cut + 2)] : wrapText(b.text, W * 0.92).slice(0, 2);
+      const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      if (widest > W * 0.92) { big *= (W * 0.92) / widest; ctx.font = font(big); }
+    }
+    ctx.lineWidth = Math.max(4, big * 0.13); ctx.strokeStyle = 'rgba(20,8,30,0.8)'; ctx.fillStyle = b.color;
+    lines.forEach((l, k) => { const y = H * 0.3 + (k - (lines.length - 1) / 2) * big * 1.15; ctx.strokeText(l, W / 2, y); ctx.fillText(l, W / 2, y); });
     ctx.globalAlpha = 1;
   }
   ctx.textBaseline = 'alphabetic';

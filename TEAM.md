@@ -17,3 +17,5 @@ Do not edit the other person's zone without agreeing in chat first.
 - A: session length 150 → 210 s (brief requires 3–10 min); whole schedule stretched by `TS`.
 - A: HUD clock runs 18:00 → 00:00 over the night (FNAF-style), `CLOCK_START` in pov/pov.js.
 - A: each new hour: soft chime (`audio.sfx.chime`, new in js/audio.js) + clock swells gold.
+- A (agreed in chat, B's zone): coal hint — `how3` text + one-time `coal` banner after the tutorial; banners now shrink/wrap to fit phones.
+- A: mice drawn bigger (×1.35 on phones, ×1.15 desktop), hitbox ×1.15.
