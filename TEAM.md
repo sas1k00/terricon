@@ -26,3 +26,4 @@ Do not edit the other person's zone without agreeing in chat first.
 - A: difficulty levels Easy / Normal / Hard (`DIFFS` in pov/pov.js): snow regen 1.6 / 1.2 / 1.0, tree lives 14 / 10 / 7, spawn rate ×0.74 / ×1 / ×1.25, mouse speed ×0.85 / ×1 / ×1.12, King hits 2 / 3 / 4. Bot check: Easy is won by skilled play every time and by casual play half the time.
 - A (B's zone — please confirm, B): difficulty selector on the start card (`.diff` buttons + `#diff-tip` in index.html, strings `d_*` in STR), best score kept per difficulty (`nsn_pov_best_<diff>`), difficulty shown on the result card.
 
+- A (agreed in chat): sound pass — menu music on first tap, boss theme while the King lives, own stings for each event / new mouse / build start / fight, longer win fanfare and sad-trombone lose (js/audio.js).

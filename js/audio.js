@@ -170,13 +170,53 @@ const sfx = {
   crack() { noise(0.16, { filter: 'lowpass', freq: 3000, vol: 0.6 }); tone(130, 0.35, { slide: 45, type: 'square', vol: 0.35 }); },
   wave() { tone(220, 0.35, { type: 'sawtooth', vol: 0.16, lp: 1200 }); tone(330, 0.35, { type: 'sawtooth', vol: 0.12, lp: 1200 }); },
   boss() { tone(110, 0.9, { type: 'sawtooth', vol: 0.3, lp: 600, slide: 80 }); noise(0.6, { filter: 'lowpass', freq: 400, vol: 0.4 }); },
-  win() {
-    if (!ac) return; const t0 = ac.currentTime;
-    ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => tone(f(n), 0.3, { type: 'triangle', vol: 0.3, when: t0 + i * 0.13 }));
+  win() { // "jingle bells, jingle bells, jingle all the way" + a C-major chord; starts after the midnight bell's first strike
+    if (!ac) return; const t0 = ac.currentTime + 0.9, b = 0.14;
+    const mel = [['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 3]];
+    let t = t0;
+    for (const [n, l] of mel) { tone(f(n), l * b * 1.6, { type: 'triangle', vol: 0.32, when: t }); tone(f(n) * 2, l * b, { vol: 0.08, when: t }); t += l * b; }
+    for (const n of ['C4', 'E4', 'G4', 'C5']) tone(f(n), 1.4, { type: 'triangle', vol: 0.16, when: t, attack: 0.02 });
+    for (let i = 0; i < 6; i++) tone(f('C7') * (1 + i * 0.12), 0.25, { vol: 0.04, when: t + i * 0.06 }); // sleigh-bell sparkle
+    noise(0.8, { filter: 'highpass', freq: 7000, vol: 0.08, when: t });
   },
-  lose() {
+  lose() { // sad trombone: wah, wah, wah, waaah
     if (!ac) return; const t0 = ac.currentTime;
-    ['A3', 'F3', 'D3'].forEach((n, i) => tone(f(n), 0.4, { type: 'sawtooth', vol: 0.2, lp: 900, when: t0 + i * 0.22 }));
+    [['G3', 0], ['F#3', 0.42], ['F3', 0.84]].forEach(([n, d]) => tone(f(n), 0.38, { type: 'sawtooth', vol: 0.22, lp: 800, when: t0 + d, attack: 0.04 }));
+    for (let i = 0; i < 6; i++) tone(f('E3') * (i % 2 ? 0.985 : 1), 0.22, { type: 'sawtooth', vol: 0.2, lp: 700, when: t0 + 1.26 + i * 0.18, attack: 0.03 }); // wobble
+  },
+  newMouse() { // a squeaky "who's that?": two quick squeaks and a pluck
+    if (!ac) return; const t0 = ac.currentTime;
+    tone(1300, 0.09, { slide: 1900, vol: 0.12, when: t0 }); tone(1500, 0.1, { slide: 2200, vol: 0.12, when: t0 + 0.12 });
+    tone(f('A4'), 0.3, { type: 'triangle', vol: 0.25, when: t0 + 0.26 }); tone(f('E5'), 0.35, { type: 'triangle', vol: 0.2, when: t0 + 0.38 });
+  },
+  build() { // the build phase starts: three hammer knocks and a rising "your move"
+    if (!ac) return; const t0 = ac.currentTime;
+    for (let i = 0; i < 3; i++) { noise(0.07, { filter: 'lowpass', freq: 900, vol: 0.45, when: t0 + i * 0.16 }); tone(210, 0.08, { slide: 140, vol: 0.25, when: t0 + i * 0.16 }); }
+    tone(f('C5'), 0.18, { type: 'triangle', vol: 0.22, when: t0 + 0.55 }); tone(f('G5'), 0.3, { type: 'triangle', vol: 0.22, when: t0 + 0.7 });
+  },
+  fight() { // build over, the night goes on: a short horn call + snare
+    if (!ac) return; const t0 = ac.currentTime;
+    [['G3', 0, 0.12], ['G3', 0.14, 0.12], ['C4', 0.28, 0.45]].forEach(([n, d, l]) => { tone(f(n), l, { type: 'sawtooth', vol: 0.2, lp: 1600, when: t0 + d }); tone(f(n) * 1.5, l, { type: 'sawtooth', vol: 0.08, lp: 1600, when: t0 + d }); });
+    noise(0.15, { filter: 'highpass', freq: 2500, vol: 0.2, when: t0 + 0.28 });
+  },
+  event(type) { // each night event has its own sting
+    if (!ac) return; const t0 = ac.currentTime;
+    if (type === 'snow') { // soft celesta sparkle
+      ['E6', 'C6', 'G5', 'C6', 'E6', 'G6'].forEach((n, i) => tone(f(n), 0.5, { vol: 0.12, when: t0 + i * 0.09 }));
+      noise(1.2, { filter: 'highpass', freq: 8000, vol: 0.05, when: t0 });
+    } else if (type === 'ice') { // glass cracks, then a cold ring
+      for (let i = 0; i < 3; i++) noise(0.06, { filter: 'highpass', freq: 3500, vol: 0.35, when: t0 + i * 0.11 });
+      tone(2600, 0.5, { slide: 1700, type: 'square', vol: 0.04, when: t0 + 0.05 });
+      tone(f('B6'), 1.0, { vol: 0.1, when: t0 + 0.35 }); tone(f('F#6'), 1.0, { vol: 0.08, when: t0 + 0.42 });
+    } else if (type === 'dark') { // the moon goes out: a falling low drone and a gust of wind
+      tone(f('A2'), 1.8, { type: 'sawtooth', vol: 0.22, lp: 500, slide: f('A1'), when: t0, attack: 0.15 });
+      tone(f('D#3'), 1.6, { type: 'sawtooth', vol: 0.1, lp: 500, slide: f('D#2'), when: t0 + 0.1, attack: 0.15 }); // tritone = unease
+      noise(1.8, { freq: 420, q: 0.6, vol: 0.18, when: t0 + 0.1 });
+    } else if (type === 'coal') { // the mine: a deep rumble and two pickaxe clinks
+      noise(1.4, { filter: 'lowpass', freq: 160, vol: 0.55, when: t0 });
+      tone(70, 0.9, { slide: 45, vol: 0.35, when: t0 });
+      tone(1650, 0.12, { type: 'square', vol: 0.07, lp: 4000, when: t0 + 0.35 }); tone(1500, 0.12, { type: 'square', vol: 0.07, lp: 4000, when: t0 + 0.7 });
+    }
   },
   deny() { tone(160, 0.12, { type: 'square', vol: 0.12 }); },
   rumble(size) { if (!gate('rumble', 90)) return; noise(0.16, { filter: 'lowpass', freq: 160 + size * 140, vol: 0.06 + 0.12 * Math.min(1, size) }); },

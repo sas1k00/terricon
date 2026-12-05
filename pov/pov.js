@@ -292,7 +292,7 @@ function spawnMouse(type, x, z = L + 0.3) {
     armor: d.armor || 0, pole: !!d.pole, under: !!d.dig, jumpT: 0, imm: 0, zt: Math.random() * 6.28, buffed: false,
   };
   S.mice.push(m);
-  if (INTRO.includes(type) && !S.seen.has(type)) { S.seen.add(type); S.intro = { type, life: 4.5, max: 4.5 }; audio.sfx.wave(); }
+  if (INTRO.includes(type) && !S.seen.has(type)) { S.seen.add(type); S.intro = { type, life: 4.5, max: 4.5 }; audio.sfx.newMouse(); }
   return m;
 }
 function pickType() {
@@ -335,7 +335,7 @@ function evBagNext() {
 function startEvent(type) {
   S.ev = { type, t: 0, dur: EV.dur, coalT: 0, skaters: 0 }; S.evLast = type;
   S.banner = { text: tr('ev_' + type), life: 4, max: 4, color: { snow: '#ffffff', ice: '#9fdcff', dark: '#c9b8ff', coal: '#ffb36b' }[type] };
-  audio.sfx.wave();
+  audio.sfx.event(type);
 }
 function updateEvent(dt) {
   if (S.ev) {
@@ -408,7 +408,7 @@ function update(dt) {
     const kx = between(-1.5, 1.5);
     S.kingSpawned = true; spawnMouse('K', kx); spawnMouse(S.plan.escorts[0], kx - 1.6); spawnMouse(S.plan.escorts[1], kx + 1.6);
     S.spawnT = Math.max(S.spawnT, KING_RECOVERY * D().recovery);
-    S.banner = { text: tr('king'), life: 2.5, max: 2.5, color: '#ff6a6a' }; audio.sfx.boss();
+    S.banner = { text: tr('king'), life: 2.5, max: 2.5, color: '#ff6a6a' }; audio.sfx.boss(); audio.playMusic('boss'); // boss theme while he lives
   }
 
   const encounterNear = S.plan.packs.some((pk) => !pk.done && pk.at - S.t < 2)
@@ -567,7 +567,7 @@ function knock(b, m) {
   b.vz *= 0.96;
   S.shake = Math.max(S.shake, 2 + b.r * 4);
   audio.sfx.kill(); audio.sfx.hit();
-  if (m.type === 'K') { S.banner = { text: '👑 +' + pts, life: 2, max: 2, color: '#ffd36b' }; audio.sfx.strike(); }
+  if (m.type === 'K') { S.banner = { text: '👑 +' + pts, life: 2, max: 2, color: '#ffd36b' }; audio.sfx.strike(); audio.playMusic('jingle2'); }
 }
 
 // a ball landing after a ramp: everything in the splash falls, shields and thimbles too
@@ -644,6 +644,7 @@ function updateMice(dt) {
     if (m.z < 0.5) {
       m.dead = true;
       S.lives = Math.max(0, S.lives - (m.type === 'K' ? 3 : 1));
+      if (m.type === 'K' && S.mode === 'play') audio.playMusic('jingle2'); // the King got through: his theme ends too
       S.shake = Math.max(S.shake, 14);
       audio.sfx.leak();
       if (S.lives <= 0) endGame(false);
@@ -753,6 +754,7 @@ function buildTap(x, z) {
 }
 function startBuild(dur) {
   S.build = { left: dur, max: dur }; S.pack = null; S.supply = SUPPLY_MAX;
+  audio.sfx.build();
   document.getElementById('buildbar').classList.remove('hidden');
   bbCache = {}; updateBuildBar();
 }
@@ -762,7 +764,7 @@ function endBuild() {
   tutOnEndBuild();
   document.getElementById('buildbar').classList.add('hidden');
   S.banner = { text: tr('wave', { n: S.wave, N: WAVES }), life: 1.8, max: 1.8, color: '#ffd36b' };
-  audio.sfx.wave();
+  audio.sfx.fight();
 }
 let bbCache = {};
 function updateBuildBar() {
@@ -869,7 +871,7 @@ function startGame({ bossTest = false, actTest = false } = {}) {
     spawnMouse('K', 0, L - 4);
   }
   showCard(null);
-  audio.resume(); audio.playMusic('jingle2');
+  audio.resume(); audio.playMusic(bossTest ? 'boss' : 'jingle2');
 }
 function startActTest(act) {
   if (!Number.isInteger(act) || act < 1 || act > BUILDS.length) return false;
@@ -1427,6 +1429,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resumeGame(); else pauseGame(); }
 });
+// browsers allow sound only after the first tap/click/key: start the menu tune on that first gesture
+const wakeAudio = () => { audio.resume(); if (S.mode === 'title') audio.playMusic('menu'); };
+window.addEventListener('pointerdown', wakeAudio, true);
+window.addEventListener('keydown', wakeAudio, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); }); // phone locked / tab switched
 
 function syncMuteButton() { document.getElementById('mute').setAttribute('aria-pressed', String(audio.isMuted())); }
