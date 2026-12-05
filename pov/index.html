@@ -31,6 +31,13 @@
     .stats div { background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 6px 16px; display: flex; flex-direction: column; font-size: 12px; }
     .stats b { font-size: 26px; color: var(--gold); }
     #mute { position: fixed; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); border: 1px solid rgba(242, 184, 75, .4); font-size: 18px; z-index: 3; }
+    .ghost { display: block; margin: 6px auto 0; padding: 8px 20px; border-radius: 999px; background: transparent; border: 1px solid rgba(255, 255, 255, .35); font-weight: 700; }
+    #mice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; text-align: left; margin: 8px 0; }
+    .mouse { display: flex; gap: 8px; align-items: center; background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 6px 8px; }
+    .mouse canvas { flex: none; background: radial-gradient(circle at 50% 70%, #e9f1fb 0 40%, transparent 41%); border-radius: 10px; }
+    .mouse b { display: block; font-size: 14px; }
+    .mouse span { display: block; font-size: 12.5px; opacity: .8; line-height: 1.3; }
+    #card-mice { width: min(96vw, 680px); }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -45,7 +52,13 @@
       <p data-t="sub"></p>
       <ul><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li></ul>
       <button class="big" id="btn-play" data-t="play"></button>
+      <button class="ghost" id="btn-mice" data-t="almanac"></button>
       <p id="portrait-tip" class="hidden" data-t="portrait"></p>
+    </div>
+    <div class="card hidden" id="card-mice">
+      <h2 data-t="almanac"></h2>
+      <div id="mice-grid"></div>
+      <button class="big" id="btn-back" data-t="back"></button>
     </div>
     <div class="card hidden" id="card-end">
       <h2 id="end-title"></h2>

@@ -10,9 +10,9 @@ const HALF = 6;             // half width of the playable slope
 const K = 3.2;              // perspective strength: far scale = 1 / (1 + K)
 const NX = 16, NZ = 40;     // snow grid resolution
 const CW = (HALF * 2) / NX, CD = L / NZ;
-const GAME_TIME = 120;      // seconds until the midnight bell
-const LIVES = 6;
-const SUPPLY_MAX = 10, SUPPLY_REGEN = 1.1;
+const GAME_TIME = 150;      // seconds until the midnight bell
+const LIVES = 8;
+const SUPPLY_MAX = 10, SUPPLY_REGEN = 1.4;
 const BALL = {
   minR: 0.45, maxPackR: 1.3, packRate: 0.75, packCost: 2.5, // r grows packRate/s while holding, costs packCost snow/s
   v0: 6.5, gravity: 4.2, drag: 0.12, maxV: 16,
@@ -24,8 +24,21 @@ const MICE = {
   m: { speed: 1.0, rad: 0.34, h: 0.9, score: 10 },
   t: { speed: 0.9, rad: 0.32, h: 0.9, score: 15 },  // torch-bearer: melts snow around him
   s: { speed: 0.8, rad: 0.38, h: 0.95, score: 25 }, // shield (pot lid): small balls shatter on it
+  h: { speed: 0.95, rad: 0.34, h: 0.95, score: 20, armor: 1 },             // thimble helmet: absorbs one hit
+  z: { speed: 1.1, rad: 0.32, h: 0.9, score: 20, zig: 3.0 },               // skier: zigzags across the slope
+  g: { speed: 0.85, rad: 0.42, h: 1.0, score: 15, split: 3 },              // gift box: bursts into 3 mouselings
+  i: { speed: 1.35, rad: 0.24, h: 0.55, score: 5 },                         // mouseling
+  j: { speed: 1.05, rad: 0.32, h: 0.9, score: 20, pole: true },            // jumper: vaults over the first small ball
+  d: { speed: 0.95, rad: 0.34, h: 0.9, score: 25, dig: 7, digSpeed: 1.5 }, // Karaganda miner: tunnels until z < dig
+  b: { speed: 0.85, rad: 0.36, h: 0.95, score: 30, drum: 2.4, buff: 1.45 },// drummer: speeds up mice nearby
   K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300, hp: 3 }, // Mouse King
 };
+// [type, second it starts appearing, spawn weight]
+const UNLOCK = [['m', 0, 5], ['t', 18, 2], ['h', 28, 2.5], ['z', 38, 2], ['s', 50, 1.6], ['g', 60, 1.6], ['j', 70, 2], ['d', 82, 1.8], ['b', 92, 1.2]];
+const INTRO = ['t', 's', 'h', 'z', 'g', 'j', 'd', 'b'];          // types that get a "new mouse!" card
+const ALMANAC = ['m', 't', 'h', 'z', 's', 'g', 'i', 'j', 'd', 'b', 'K'];
+const KING_AT = 104;
+const PACKS = [[12, 5], [45, 6], [78, 7], [128, 8]];
 
 // ------------------------------------------------------------------ i18n (tiny)
 const STR = {
@@ -33,18 +46,37 @@ const STR = {
     how1: 'Зажми — лепи снежок (дольше держишь — больше ком)', how2: 'Веди мышью или пальцем — целься', how3: 'Отпусти — ком катится вниз и растёт на свежем снегу',
     how4: 'Мыши с факелами топят снег. Мышей со щитом сбивает только большой ком', play: 'Играть', win: 'Полночь! Ёлка спасена', lose: 'Мыши добрались до ёлки',
     again: 'Ещё раз', score: 'Очки', best: 'Рекорд', portrait: 'Совет: поверни телефон горизонтально', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Мышиный король!',
-    detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}' },
+    detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}', newMouse: 'Новая мышь!', almanac: 'Все мыши', back: 'Назад' },
   en: { feel: 'Prototype · feel test', title: 'Snow Avalanche', sub: 'The Nutcracker holds the top of the terricon. Mice are climbing to the tree — hold until midnight!',
     how1: 'Hold to pack a snowball (hold longer = bigger)', how2: 'Move the mouse or your finger to aim', how3: 'Release — it rolls downhill and grows on fresh snow',
     how4: 'Torch mice melt the snow. Shield mice only fall to a big ball', play: 'Play', win: 'Midnight! The tree is safe', lose: 'The mice reached the tree',
     again: 'Play again', score: 'Score', best: 'Best', portrait: 'Tip: turn your phone sideways', combo: 'COMBO ×{n}', strike: 'STRIKE!', king: 'The Mouse King!',
-    detail: 'Mice knocked down: {k} · best combo: ×{c}' },
+    detail: 'Mice knocked down: {k} · best combo: ×{c}', newMouse: 'New mouse!', almanac: 'All mice', back: 'Back' },
   kk: { feel: 'Прототип · сезімді тексеру', title: 'Қар көшкіні', sub: 'Жаңғақ шағушы террикон басын қорғайды. Тышқандар шыршаға өрмелеп келеді — түн ортасына дейін шыда!',
     how1: 'Басып тұр — қар домалағын жаса (ұзақ ұстасаң — үлкен)', how2: 'Тінтуірмен немесе саусақпен бағытта', how3: 'Жібер — домалақ төмен домалап, жаңа қарда үлкейеді',
     how4: 'Алауы бар тышқандар қарды ерітеді. Қалқанды тышқанды тек үлкен домалақ құлатады', play: 'Ойнау', win: 'Түн ортасы! Шырша аман', lose: 'Тышқандар шыршаға жетті',
     again: 'Қайта ойнау', score: 'Ұпай', best: 'Рекорд', portrait: 'Кеңес: телефонды көлденең бұр', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Тышқандар патшасы!',
-    detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}' },
+    detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}', newMouse: 'Жаңа тышқан!', almanac: 'Барлық тышқандар', back: 'Артқа' },
 };
+// mouse names + one-line tips (shown on the "new mouse" card and in the almanac)
+const MSTR = {
+  ru: { m: ['Мышь', 'Просто бежит к ёлке.'], t: ['Мышь с факелом', 'Топит снег — на угле ком тает.'], s: ['Мышь со щитом', 'Маленький ком разобьётся. Нужен большой!'],
+    h: ['Мышь в напёрстке', 'Напёрсток выдерживает один удар.'], z: ['Мышь-лыжник', 'Петляет по склону. Целься с упреждением.'],
+    g: ['Мышь с подарком', 'Подарок лопается — выбегают 3 мышонка.'], i: ['Мышонок', 'Маленький и очень быстрый.'],
+    j: ['Мышь-прыгун', 'Перепрыгивает первый маленький ком.'], d: ['Мышь-шахтёр', 'Копает под снегом и вылезает у вершины.'],
+    b: ['Мышь-барабанщик', 'Ускоряет мышей рядом. Сбей первым!'], K: ['Мышиный король', 'Нужно 3 удара большим комом.'] },
+  en: { m: ['Mouse', 'Just runs for the tree.'], t: ['Torch mouse', 'Melts the snow — balls shrink on coal.'], s: ['Shield mouse', 'Small balls shatter. Pack a big one!'],
+    h: ['Thimble mouse', 'The thimble takes one hit.'], z: ['Skier mouse', 'Zigzags across the slope. Aim ahead of it.'],
+    g: ['Gift mouse', 'The present bursts into 3 mouselings.'], i: ['Mouseling', 'Tiny and very fast.'],
+    j: ['Jumper mouse', 'Vaults over the first small ball.'], d: ['Miner mouse', 'Digs under the snow, pops out near the top.'],
+    b: ['Drummer mouse', 'Speeds up mice nearby. Hit it first!'], K: ['Mouse King', 'Takes 3 hits from a big ball.'] },
+  kk: { m: ['Тышқан', 'Шыршаға қарай жүгіреді.'], t: ['Алауы бар тышқан', 'Қарды ерітеді — көмірде домалақ кішірейеді.'], s: ['Қалқанды тышқан', 'Кішкене домалақ сынады. Үлкенін жаса!'],
+    h: ['Оймақ киген тышқан', 'Оймақ бір соққыға шыдайды.'], z: ['Шаңғышы тышқан', 'Беткейде ирелеңдейді. Алдын ала көзде.'],
+    g: ['Сыйлықты тышқан', 'Сыйлық жарылып, 3 кішкентай тышқан шығады.'], i: ['Кішкентай тышқан', 'Кішкентай әрі өте жылдам.'],
+    j: ['Секіргіш тышқан', 'Алғашқы кішкене домалақтан секіріп өтеді.'], d: ['Шахтёр тышқан', 'Қар астымен қазып, шыңға жақын шығады.'],
+    b: ['Дабылшы тышқан', 'Жанындағы тышқандарды жылдамдатады. Алдымен соны құлат!'], K: ['Тышқандар патшасы', 'Үлкен домалақпен 3 рет соғу керек.'] },
+};
+const mname = (type) => (MSTR[lang] || MSTR.en)[type];
 let lang = 'ru';
 try { lang = localStorage.getItem('nsn_lang') || ''; } catch (e) { /* ignore */ }
 if (!STR[lang]) { const n = (navigator.language || 'en').slice(0, 2); lang = STR[n] ? n : 'en'; }
@@ -96,6 +128,7 @@ function newState() {
     supply: SUPPLY_MAX, snow, balls: [], mice: [], flyers: [], parts: [], pops: [],
     pack: null, aim: { x: 0, z: L * 0.6 }, pointerIn: false,
     spawnT: 2, packsDone: new Set(), kingSpawned: false, shake: 0, banner: null, rumbleT: 0, bell: false,
+    seen: new Set(), forced: new Set(), intro: null,
   };
 }
 S = newState();
@@ -114,13 +147,28 @@ function eatSnow(x, z, radius, amount) {
 // ------------------------------------------------------------------ spawning
 function spawnMouse(type, x, z = L + 0.3) {
   const d = MICE[type];
-  S.mice.push({ type, d, x: x !== undefined ? x : (Math.random() * 2 - 1) * (HALF - 0.8), z, hp: d.hp || 1, phase: Math.random() * 6.28, hit: 0, push: 0 });
+  const m = {
+    type, d, x: x !== undefined ? x : (Math.random() * 2 - 1) * (HALF - 0.8), z, hp: d.hp || 1, phase: Math.random() * 6.28, hit: 0, push: 0,
+    armor: d.armor || 0, pole: !!d.pole, under: !!d.dig, jumpT: 0, imm: 0, zt: Math.random() * 6.28, buffed: false,
+  };
+  S.mice.push(m);
+  if (INTRO.includes(type) && !S.seen.has(type)) { S.seen.add(type); S.intro = { type, life: 4.5, max: 4.5 }; audio.sfx.wave(); }
+  return m;
+}
+function pickType() {
+  const pool = [];
+  for (const [ty, at, w] of UNLOCK) if (S.t >= at) pool.push([ty, ty === 'm' ? Math.max(1.5, w - S.t / 30) : w]);
+  let r = Math.random() * pool.reduce((a, q) => a + q[1], 0);
+  for (const [ty, w] of pool) { r -= w; if (r <= 0) return ty; }
+  return 'm';
 }
 function spawnPack(n) {
   const cx0 = (Math.random() * 2 - 1) * 2.5;
   for (let k = 0; k < n; k++) {
     const row = Math.floor(k / 3), col = (k % 3) - 1;
-    spawnMouse(Math.random() < 0.2 ? 't' : 'm', cx0 + col * 0.9 + (row % 2) * 0.45, L + 0.3 + row * 1.0);
+    const r = Math.random();
+    const type = S.t >= 28 && r < 0.2 ? 'h' : S.t >= 18 && r < 0.4 ? 't' : 'm';
+    spawnMouse(type, cx0 + col * 0.9 + (row % 2) * 0.45, L + 0.3 + row * 1.0);
   }
 }
 
@@ -142,13 +190,13 @@ function update(dt) {
   const p = S.t / GAME_TIME;
   S.spawnT -= dt;
   if (S.spawnT <= 0 && S.t < GAME_TIME - 6) {
-    S.spawnT = 3.1 - 1.5 * p + Math.random() * 0.5;
-    const r = Math.random();
-    const type = S.t > 45 && r < 0.2 ? 's' : S.t > 20 && r < 0.42 ? 't' : 'm';
-    spawnMouse(type);
+    S.spawnT = 3.6 - 1.2 * p + Math.random() * 0.5;
+    spawnMouse(pickType());
   }
-  for (const [at, n] of [[12, 5], [35, 6], [58, 7], [95, 8]]) if (S.t >= at && !S.packsDone.has(at)) { S.packsDone.add(at); spawnPack(n); }
-  if (S.t >= 72 && !S.kingSpawned) {
+  // each new type makes a guaranteed first appearance at its unlock time (with its intro card)
+  for (const [ty, at] of UNLOCK) if (at > 0 && S.t >= at && !S.forced.has(ty)) { S.forced.add(ty); spawnMouse(ty, (Math.random() - 0.5) * 4); }
+  for (const [at, n] of PACKS) if (S.t >= at && !S.packsDone.has(at)) { S.packsDone.add(at); spawnPack(n); }
+  if (S.t >= KING_AT && !S.kingSpawned) {
     S.kingSpawned = true; spawnMouse('K', 0); spawnMouse('s', -1.6); spawnMouse('s', 1.6);
     S.banner = { text: tr('king'), life: 2.5, max: 2.5, color: '#ff6a6a' }; audio.sfx.boss();
   }
@@ -182,7 +230,7 @@ function updateBalls(dt) {
       if (b.r < 0.2) { b.dead = true; puff(b.x, b.z, 0.3, 10, '#dfe9f7'); continue; }
       // mice
       for (const m of S.mice) {
-        if (m.dead || Math.abs(m.z - b.z) > b.r + m.d.rad || Math.hypot(m.x - b.x, m.z - b.z) > b.r + m.d.rad) continue;
+        if (m.dead || m.under || m.jumpT > 0 || m.imm > 0 || Math.abs(m.z - b.z) > b.r + m.d.rad || Math.hypot(m.x - b.x, m.z - b.z) > b.r + m.d.rad) continue;
         hitMouse(b, m);
         if (b.dead) break;
       }
@@ -195,14 +243,21 @@ function updateBalls(dt) {
 }
 
 function hitMouse(b, m) {
+  if (m.hitBy === b) return; // one ball hits each mouse once
   if (m.type === 's' && b.r < 0.8) { // small ball shatters on the pot-lid shield
     b.dead = true; m.push = 0.6; m.hit = 0.15;
     puff(b.x, b.z, b.r, 16, '#ffffff'); audio.sfx.shatter();
     popup(b.x, b.z, 1.2, '🛡', '#cfd8e8');
     return;
   }
+  if (m.armor > 0 && b.r < 0.95) { // the thimble pops off; a really big ball goes straight through
+    m.hitBy = b; m.armor = 0; m.hit = 0.2; m.push = 0.5;
+    S.flyers.push({ type: 'cap', d: { h: 0.35 }, x: m.x, z: m.z, h: 0.8, vx: (Math.random() - 0.5) * 3, vz: 2, vh: 5, spin: 12, rot: 0, age: 0 });
+    b.r = Math.cbrt(Math.max(0.005, b.r ** 3 - 0.05)); b.vz *= 0.9;
+    S.score += 5; popup(m.x, m.z, 1.2, '+5', '#cfd8e8'); audio.sfx.shatter();
+    return;
+  }
   if (m.type === 'K') {
-    if (m.hitBy === b) return;
     m.hitBy = b;
     if (b.r < 0.8) { b.dead = true; puff(b.x, b.z, b.r, 14, '#ffffff'); audio.sfx.shatter(); m.hit = 0.15; return; }
     m.hp--; m.hit = 0.2; m.push = 1.4;
@@ -220,6 +275,10 @@ function hitMouse(b, m) {
   popup(m.x, m.z, m.d.h + 0.4, '+' + pts + (b.hits > 1 ? ' ×' + b.hits : ''), b.hits > 2 ? '#ffd36b' : '#ffffff');
   S.flyers.push({ type: m.type, d: m.d, x: m.x, z: m.z, h: 0, vx: (m.x - b.x) * 3 + (Math.random() - 0.5) * 2, vz: b.vz * 0.5 + 2, vh: 4 + b.r * 3, spin: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 6), rot: 0, age: 0 });
   puff(m.x, m.z, 0.5, 10, '#ffffff');
+  if (m.d.split) { // the present bursts: mouselings scatter
+    puff(m.x, m.z, 0.6, 14, '#d4263f'); puff(m.x, m.z, 0.6, 8, '#ffd36b');
+    for (let k = 0; k < m.d.split; k++) { const c = spawnMouse('i', m.x + (k - 1) * 0.55, m.z + 0.2); c.imm = 0.45; c.push = 0.2 + Math.random() * 0.4; }
+  }
   b.r = Math.cbrt(Math.max(0.005, b.r ** 3 - 0.03 * (m.type === 'K' ? 4 : 1)));
   b.vz *= 0.96;
   S.shake = Math.max(S.shake, 2 + b.r * 4);
@@ -234,13 +293,32 @@ function finishBall(b) {
 }
 
 function updateMice(dt) {
+  const drummers = S.mice.filter((m) => m.type === 'b' && !m.dead);
   for (const m of S.mice) {
     if (m.dead) continue;
     m.phase += dt * 7;
     if (m.hit > 0) m.hit -= dt;
+    if (m.imm > 0) m.imm -= dt;
     if (m.push > 0) { const k = Math.min(m.push, 4 * dt); m.z += k; m.push -= k; continue; }
-    m.z -= m.d.speed * dt;
-    m.x += Math.sin(m.phase * 0.3) * 0.25 * dt;
+    let sp = m.d.speed;
+    if (m.under) { // Karaganda miner tunnels under the snow, then pops out
+      sp = m.d.digSpeed;
+      if (m.z <= m.d.dig) { m.under = false; m.imm = 0.3; puff(m.x, m.z, 0.2, 18, '#ffffff'); audio.sfx.thud(0.3); }
+    }
+    m.buffed = false;
+    if (!m.under) for (const dr of drummers) if (dr !== m && Math.hypot(dr.x - m.x, dr.z - m.z) < dr.d.drum) { sp *= dr.d.buff; m.buffed = true; break; }
+    if (m.jumpT > 0) { m.jumpT -= dt; sp = 2.2; } // mid-vault
+    m.z -= sp * dt;
+    if (m.d.zig) { m.zt += dt; m.x += Math.cos(m.zt * 1.6) * m.d.zig * dt; }
+    else m.x += Math.sin(m.phase * 0.3) * 0.25 * dt;
+    m.x = Math.max(-HALF + 0.4, Math.min(HALF - 0.4, m.x));
+    if (m.pole) { // jumper: vault over the first small ball that comes at it
+      for (const b of S.balls) {
+        if (b.r < 1.15 && b.z < m.z && m.z - b.z < 1.6 + b.r && Math.abs(b.x - m.x) < b.r + 0.5) {
+          m.pole = false; m.jumpT = 0.7; audio.sfx.slip(); popup(m.x, m.z, 1.4, '⤴', '#ffd36b'); break;
+        }
+      }
+    }
     if (m.type === 't') eatSnow(m.x, m.z, 0.9, 0.55 * dt); // torch melts the slope -> bare coal
     if (m.z < 0.5) {
       m.dead = true;
@@ -264,6 +342,7 @@ function updateFx(dt) {
   for (const p of S.pops) { p.h += dt * 1.2; p.life -= dt; }
   S.pops = S.pops.filter((p) => p.life > 0);
   if (S.banner) { S.banner.life -= dt; if (S.banner.life <= 0) S.banner = null; }
+  if (S.intro) { S.intro.life -= dt; if (S.intro.life <= 0) S.intro = null; }
   S.shake = Math.max(0, S.shake - dt * 30);
 }
 
@@ -486,73 +565,156 @@ function drawBall(b) {
 }
 
 function drawMouse(m, time) {
-  const p = P(m.x, m.z), s = p.s * m.d.h;
+  const p = P(m.x, m.z);
   const fadeIn = Math.min(1, (L + 0.5 - m.z) / 1.2);
   ctx.globalAlpha = Math.max(0, fadeIn);
+  if (m.under) { // tunnelling miner: only a moving snow bump and a headlamp glow show
+    const s = p.s, bob = Math.sin(time * 9 + m.phase) * s * 0.02;
+    const gl = ctx.createRadialGradient(p.x, p.y - s * 0.1, 1, p.x, p.y - s * 0.1, s * 0.7);
+    gl.addColorStop(0, `rgba(255,236,150,${0.3 + 0.15 * Math.sin(time * 6)})`); gl.addColorStop(1, 'rgba(255,236,150,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p.x, p.y - s * 0.1, s * 0.7, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(10,15,40,0.25)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + s * 0.04, s * 0.44, s * 0.12, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#eef4fc'; ctx.beginPath(); ctx.ellipse(p.x, p.y - s * 0.05 + bob, s * 0.38, s * 0.17, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(150,170,205,0.5)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + s * 0.03, s * 0.3, s * 0.05, 0, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const jump = m.jumpT > 0 ? Math.sin((1 - m.jumpT / 0.7) * Math.PI) * 1.6 : 0;
+  const q = P(m.x, m.z, jump), s = q.s * m.d.h;
   if (m.type === 't') { // torch glow on the snow
     const gl = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.s * 1.4);
     gl.addColorStop(0, 'rgba(255,140,50,0.35)'); gl.addColorStop(1, 'rgba(255,140,50,0)');
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p.x, p.y, p.s * 1.4, 0, 6.283); ctx.fill();
   }
+  if (m.type === 'b') { // drumbeat rings show the speed-up area
+    const ph = (time * 1.6) % 1, rx = p.s * m.d.drum * (0.4 + 0.6 * ph);
+    ctx.strokeStyle = `rgba(255,211,107,${0.55 * (1 - ph)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, rx * 0.32, 0, 0, 6.283); ctx.stroke();
+  }
   ctx.fillStyle = 'rgba(10,15,40,0.3)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, s * 0.32, s * 0.08, 0, 0, 6.283); ctx.fill();
-  drawMouseFigure(m.type, p.x, p.y, s, time + m.phase, m.hit > 0, 0, m.hp);
-  ctx.globalAlpha = 1;
-}
-function drawFlyer(f, time) {
-  const p = P(f.x, f.z, f.h), s = p.s * f.d.h;
-  ctx.globalAlpha = Math.max(0, 1 - f.age / 1.8);
-  drawMouseFigure(f.type, p.x, p.y, s, time, true, f.rot, 0);
+  drawMouseFigure(ctx, m.type, q.x, q.y, s, time + m.phase, m.hit > 0, 0, m);
+  if (m.buffed) { // music notes over drum-boosted mice
+    ctx.fillStyle = '#ffd36b'; ctx.font = `700 ${Math.max(10, s * 0.35)}px system-ui, sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('♪', q.x + s * 0.3, q.y - s * (1.05 + 0.08 * Math.sin(time * 8 + m.phase)));
+  }
   ctx.globalAlpha = 1;
 }
 
-// front-facing mouse, (x,y) = feet. Replace with a designer sprite later.
-function drawMouseFigure(type, x, y, s, t, flash, rot, hp) {
-  ctx.save(); ctx.translate(x, y - s * 0.5); ctx.rotate(rot); ctx.translate(0, s * 0.5);
-  const body = { m: '#9ea4b3', t: '#a8957f', s: '#8b92a3', K: '#7a6488' }[type];
+function drawFlyer(f, time) {
+  const p = P(f.x, f.z, f.h), s = p.s * f.d.h;
+  ctx.globalAlpha = Math.max(0, 1 - f.age / 1.8);
+  if (f.type === 'cap') { // a popped-off thimble spinning away
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(f.rot);
+    drawThimble(ctx, 0, s * 0.5, s * 1.6);
+    ctx.restore();
+  } else drawMouseFigure(ctx, f.type, p.x, p.y, s, time, true, f.rot, { hp: 0, armor: 0, pole: false, flying: true });
+  ctx.globalAlpha = 1;
+}
+
+// default look of a fresh mouse of this type (for the intro card and the almanac)
+function figState(type) { const d = MICE[type]; return { hp: d.hp || 1, armor: d.armor || 0, pole: !!d.pole, flying: false }; }
+
+function drawThimble(c, x, y, s) { // y = bottom edge of the thimble
+  const g = c.createLinearGradient(x - s * 0.16, 0, x + s * 0.16, 0);
+  g.addColorStop(0, '#8a93a6'); g.addColorStop(0.45, '#f2f5fa'); g.addColorStop(1, '#7d869a');
+  c.fillStyle = g; c.beginPath();
+  c.moveTo(x - s * 0.17, y); c.lineTo(x - s * 0.13, y - s * 0.24); c.quadraticCurveTo(x, y - s * 0.32, x + s * 0.13, y - s * 0.24); c.lineTo(x + s * 0.17, y); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(60,66,84,0.55)';
+  for (let r = 0; r < 3; r++) for (let k = -2; k <= 2; k++) { c.beginPath(); c.arc(x + k * s * 0.05 * (1 - r * 0.15), y - s * (0.05 + r * 0.07), s * 0.012, 0, 6.283); c.fill(); }
+  c.fillStyle = '#c9cfdb'; c.fillRect(x - s * 0.18, y - s * 0.03, s * 0.36, s * 0.035);
+}
+
+// front-facing mouse, (x,y) = feet, s = height in px. Replace with designer sprites later.
+function drawMouseFigure(c, type, x, y, s, t, flash, rot, st) {
+  c.save(); c.translate(x, y - s * 0.5); c.rotate(rot); c.translate(0, s * 0.5);
+  const body = { m: '#9ea4b3', t: '#a8957f', s: '#8b92a3', K: '#7a6488', h: '#a3a9b8', z: '#a7adbb', g: '#9ea4b3', i: '#c4c9d4', j: '#a49a8c', d: '#7f8696', b: '#9ea4b3' }[type] || '#9ea4b3';
   const step = Math.sin(t * 1.4) * s * 0.05;
-  if (type === 'K') { ctx.fillStyle = '#b01c34'; ctx.beginPath(); ctx.moveTo(-s * 0.36, -s * 0.62); ctx.lineTo(s * 0.36, -s * 0.62); ctx.lineTo(s * 0.42, -s * 0.02); ctx.lineTo(-s * 0.42, -s * 0.02); ctx.closePath(); ctx.fill(); }
+  if (type === 'K') { c.fillStyle = '#b01c34'; c.beginPath(); c.moveTo(-s * 0.36, -s * 0.62); c.lineTo(s * 0.36, -s * 0.62); c.lineTo(s * 0.42, -s * 0.02); c.lineTo(-s * 0.42, -s * 0.02); c.closePath(); c.fill(); }
+  if (type === 'j' && st.pole) { // candy-cane vaulting pole
+    c.lineCap = 'round'; c.lineWidth = Math.max(2, s * 0.07);
+    c.strokeStyle = '#ffffff'; c.beginPath(); c.moveTo(s * 0.34, 0); c.lineTo(s * 0.34, -s * 1.15); c.arc(s * 0.24, -s * 1.15, s * 0.1, 0, Math.PI, true); c.stroke();
+    c.strokeStyle = '#d4263f'; c.setLineDash([s * 0.07, s * 0.07]); c.stroke(); c.setLineDash([]);
+  }
+  if (type === 'z') { // skis
+    c.fillStyle = '#c0392b';
+    c.beginPath(); c.ellipse(-s * 0.13, -s * 0.02, s * 0.045, s * 0.2, 0.08, 0, 6.283); c.fill();
+    c.beginPath(); c.ellipse(s * 0.13, -s * 0.02, s * 0.045, s * 0.2, -0.08, 0, 6.283); c.fill();
+  }
   // feet
-  ctx.fillStyle = '#e3a3ad';
-  ctx.beginPath(); ctx.ellipse(-s * 0.12, -s * 0.03 + step, s * 0.08, s * 0.04, 0, 0, 6.283); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(s * 0.12, -s * 0.03 - step, s * 0.08, s * 0.04, 0, 0, 6.283); ctx.fill();
+  c.fillStyle = '#e3a3ad';
+  c.beginPath(); c.ellipse(-s * 0.12, -s * 0.03 + step, s * 0.08, s * 0.04, 0, 0, 6.283); c.fill();
+  c.beginPath(); c.ellipse(s * 0.12, -s * 0.03 - step, s * 0.08, s * 0.04, 0, 0, 6.283); c.fill();
   // body + belly
-  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, -s * 0.33, s * 0.26, s * 0.3, 0, 0, 6.283); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.ellipse(0, -s * 0.28, s * 0.15, s * 0.2, 0, 0, 6.283); ctx.fill();
-  // climbing arms
-  ctx.strokeStyle = body; ctx.lineWidth = Math.max(1.5, s * 0.07); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-s * 0.2, -s * 0.45); ctx.lineTo(-s * 0.33, -s * 0.6 - step); ctx.moveTo(s * 0.2, -s * 0.45); ctx.lineTo(s * 0.33, -s * 0.6 + step); ctx.stroke();
+  c.fillStyle = body; c.beginPath(); c.ellipse(0, -s * 0.33, s * 0.26, s * 0.3, 0, 0, 6.283); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(0, -s * 0.28, s * 0.15, s * 0.2, 0, 0, 6.283); c.fill();
+  // arms (climbing pose)
+  c.strokeStyle = body; c.lineWidth = Math.max(1.5, s * 0.07); c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-s * 0.2, -s * 0.45); c.lineTo(-s * 0.33, -s * 0.6 - step); c.moveTo(s * 0.2, -s * 0.45); c.lineTo(s * 0.33, -s * 0.6 + step); c.stroke();
   // head
-  ctx.fillStyle = body;
-  ctx.beginPath(); ctx.arc(-s * 0.17, -s * 0.92, s * 0.12, 0, 6.283); ctx.arc(s * 0.17, -s * 0.92, s * 0.12, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#e8a5b0';
-  ctx.beginPath(); ctx.arc(-s * 0.17, -s * 0.92, s * 0.07, 0, 6.283); ctx.arc(s * 0.17, -s * 0.92, s * 0.07, 0, 6.283); ctx.fill();
-  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, -s * 0.74, s * 0.18, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#15151c'; ctx.beginPath(); ctx.arc(-s * 0.07, -s * 0.78, s * 0.028, 0, 6.283); ctx.arc(s * 0.07, -s * 0.78, s * 0.028, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#e07a8a'; ctx.beginPath(); ctx.arc(0, -s * 0.69, s * 0.035, 0, 6.283); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(-s * 0.04, -s * 0.69); ctx.lineTo(-s * 0.2, -s * 0.72); ctx.moveTo(s * 0.04, -s * 0.69); ctx.lineTo(s * 0.2, -s * 0.72); ctx.stroke();
+  c.fillStyle = body;
+  c.beginPath(); c.arc(-s * 0.17, -s * 0.92, s * 0.12, 0, 6.283); c.arc(s * 0.17, -s * 0.92, s * 0.12, 0, 6.283); c.fill();
+  c.fillStyle = '#e8a5b0';
+  c.beginPath(); c.arc(-s * 0.17, -s * 0.92, s * 0.07, 0, 6.283); c.arc(s * 0.17, -s * 0.92, s * 0.07, 0, 6.283); c.fill();
+  c.fillStyle = body; c.beginPath(); c.arc(0, -s * 0.74, s * 0.18, 0, 6.283); c.fill();
+  c.fillStyle = '#15151c'; c.beginPath(); c.arc(-s * 0.07, -s * 0.78, s * 0.028, 0, 6.283); c.arc(s * 0.07, -s * 0.78, s * 0.028, 0, 6.283); c.fill();
+  c.fillStyle = '#e07a8a'; c.beginPath(); c.arc(0, -s * 0.69, s * 0.035, 0, 6.283); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(-s * 0.04, -s * 0.69); c.lineTo(-s * 0.2, -s * 0.72); c.moveTo(s * 0.04, -s * 0.69); c.lineTo(s * 0.2, -s * 0.72); c.stroke();
+
   if (type === 't') { // torch
-    ctx.strokeStyle = '#6b4a2b'; ctx.lineWidth = Math.max(1.5, s * 0.05);
-    ctx.beginPath(); ctx.moveTo(s * 0.33, -s * 0.5); ctx.lineTo(s * 0.36, -s * 0.95); ctx.stroke();
+    c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.05);
+    c.beginPath(); c.moveTo(s * 0.33, -s * 0.5); c.lineTo(s * 0.36, -s * 0.95); c.stroke();
     const fl = 1 + Math.sin(t * 9) * 0.15;
-    ctx.fillStyle = '#ff7a2a'; ctx.beginPath(); ctx.ellipse(s * 0.36, -s * 1.02, s * 0.07 * fl, s * 0.12 * fl, 0, 0, 6.283); ctx.fill();
-    ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.ellipse(s * 0.36, -s * 1.0, s * 0.035, s * 0.06, 0, 0, 6.283); ctx.fill();
+    c.fillStyle = '#ff7a2a'; c.beginPath(); c.ellipse(s * 0.36, -s * 1.02, s * 0.07 * fl, s * 0.12 * fl, 0, 0, 6.283); c.fill();
+    c.fillStyle = '#ffd36b'; c.beginPath(); c.ellipse(s * 0.36, -s * 1.0, s * 0.035, s * 0.06, 0, 0, 6.283); c.fill();
   }
   if (type === 's') { // pot-lid shield
-    const sg = ctx.createRadialGradient(-s * 0.08, -s * 0.42, s * 0.02, 0, -s * 0.36, s * 0.3);
+    const sg = c.createRadialGradient(-s * 0.08, -s * 0.42, s * 0.02, 0, -s * 0.36, s * 0.3);
     sg.addColorStop(0, '#f4f7fb'); sg.addColorStop(1, '#8f99ab');
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(0, -s * 0.36, s * 0.3, s * 0.27, 0, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = '#6c7487'; ctx.lineWidth = Math.max(1, s * 0.025); ctx.stroke();
-    ctx.fillStyle = '#3d3f4a'; ctx.beginPath(); ctx.arc(0, -s * 0.36, s * 0.05, 0, 6.283); ctx.fill();
+    c.fillStyle = sg; c.beginPath(); c.ellipse(0, -s * 0.36, s * 0.3, s * 0.27, 0, 0, 6.283); c.fill();
+    c.strokeStyle = '#6c7487'; c.lineWidth = Math.max(1, s * 0.025); c.stroke();
+    c.fillStyle = '#3d3f4a'; c.beginPath(); c.arc(0, -s * 0.36, s * 0.05, 0, 6.283); c.fill();
+  }
+  if (type === 'h' && st.armor > 0) drawThimble(c, 0, -s * 0.86, s);
+  if (type === 'z') { // red beanie with a pom-pom + scarf
+    c.fillStyle = '#d4263f'; c.beginPath(); c.arc(0, -s * 0.8, s * 0.17, Math.PI, 6.283); c.fill();
+    c.fillStyle = '#ffffff'; c.fillRect(-s * 0.18, -s * 0.82, s * 0.36, s * 0.05);
+    c.beginPath(); c.arc(0, -s * 0.99, s * 0.06, 0, 6.283); c.fill();
+    c.fillStyle = '#2f80ed'; c.fillRect(-s * 0.16, -s * 0.6, s * 0.32, s * 0.06); c.fillRect(s * 0.06, -s * 0.6, s * 0.07, s * 0.2);
+  }
+  if (type === 'g' && !st.flying) { // the present
+    c.fillStyle = '#d4263f'; c.fillRect(-s * 0.25, -s * 0.6, s * 0.5, s * 0.42);
+    c.fillStyle = 'rgba(0,0,0,0.15)'; c.fillRect(-s * 0.25, -s * 0.24, s * 0.5, s * 0.06);
+    c.fillStyle = '#ffd36b'; c.fillRect(-s * 0.04, -s * 0.6, s * 0.08, s * 0.42); c.fillRect(-s * 0.25, -s * 0.43, s * 0.5, s * 0.07);
+    c.beginPath(); c.ellipse(-s * 0.08, -s * 0.64, s * 0.08, s * 0.05, -0.5, 0, 6.283); c.ellipse(s * 0.08, -s * 0.64, s * 0.08, s * 0.05, 0.5, 0, 6.283); c.fill();
+  }
+  if (type === 'd') { // Karaganda miner: helmet + headlamp + pickaxe
+    c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.05);
+    c.beginPath(); c.moveTo(-s * 0.33, -s * 0.6); c.lineTo(-s * 0.45, -s * 1.05); c.stroke();
+    c.strokeStyle = '#8b93a5'; c.lineWidth = Math.max(1.5, s * 0.05);
+    c.beginPath(); c.moveTo(-s * 0.62, -s * 0.98); c.quadraticCurveTo(-s * 0.45, -s * 1.1, -s * 0.28, -s * 1.02); c.stroke();
+    c.fillStyle = '#f5c518'; c.beginPath(); c.arc(0, -s * 0.84, s * 0.19, Math.PI, 6.283); c.fill(); c.fillRect(-s * 0.22, -s * 0.86, s * 0.44, s * 0.05);
+    c.fillStyle = '#fffbe0'; c.beginPath(); c.arc(0, -s * 0.94, s * 0.05, 0, 6.283); c.fill();
+    c.fillStyle = 'rgba(255,240,160,0.3)'; c.beginPath(); c.arc(0, -s * 0.94, s * 0.14, 0, 6.283); c.fill();
+  }
+  if (type === 'b') { // toy drum + sticks
+    const hitA = Math.sin(t * 10) * 0.5;
+    c.fillStyle = '#d4263f'; c.beginPath(); c.ellipse(0, -s * 0.3, s * 0.24, s * 0.18, 0, 0, 6.283); c.fill();
+    c.fillStyle = '#f4ecdc'; c.beginPath(); c.ellipse(0, -s * 0.4, s * 0.24, s * 0.08, 0, 0, 6.283); c.fill();
+    c.strokeStyle = '#ffd36b'; c.lineWidth = Math.max(1, s * 0.025); c.beginPath();
+    for (let k = 0; k < 5; k++) { const xx = -s * 0.2 + k * s * 0.1; c.moveTo(xx, -s * 0.36); c.lineTo(xx + s * 0.05, -s * 0.18); }
+    c.stroke();
+    c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.035);
+    c.beginPath(); c.moveTo(-s * 0.3, -s * 0.62); c.lineTo(-s * 0.1, -s * 0.44 - hitA * s * 0.1); c.moveTo(s * 0.3, -s * 0.62); c.lineTo(s * 0.1, -s * 0.44 + hitA * s * 0.1); c.stroke();
   }
   if (type === 'K') { // crown + hp pips
-    ctx.fillStyle = '#ffd36b'; ctx.beginPath();
-    ctx.moveTo(-s * 0.15, -s * 0.86); ctx.lineTo(-s * 0.17, -s * 1.02); ctx.lineTo(-s * 0.07, -s * 0.94); ctx.lineTo(0, -s * 1.06);
-    ctx.lineTo(s * 0.07, -s * 0.94); ctx.lineTo(s * 0.17, -s * 1.02); ctx.lineTo(s * 0.15, -s * 0.86); ctx.closePath(); ctx.fill();
-    for (let i = 0; i < 3; i++) { ctx.fillStyle = i < hp ? '#ff5a6a' : 'rgba(255,255,255,0.2)'; ctx.beginPath(); ctx.arc((i - 1) * s * 0.12, -s * 1.15, s * 0.04, 0, 6.283); ctx.fill(); }
+    c.fillStyle = '#ffd36b'; c.beginPath();
+    c.moveTo(-s * 0.15, -s * 0.86); c.lineTo(-s * 0.17, -s * 1.02); c.lineTo(-s * 0.07, -s * 0.94); c.lineTo(0, -s * 1.06);
+    c.lineTo(s * 0.07, -s * 0.94); c.lineTo(s * 0.17, -s * 1.02); c.lineTo(s * 0.15, -s * 0.86); c.closePath(); c.fill();
+    for (let i = 0; i < 3; i++) { c.fillStyle = i < st.hp ? '#ff5a6a' : 'rgba(255,255,255,0.2)'; c.beginPath(); c.arc((i - 1) * s * 0.12, -s * 1.15, s * 0.04, 0, 6.283); c.fill(); }
   }
-  if (flash) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.ellipse(0, -s * 0.5, s * 0.3, s * 0.5, 0, 0, 6.283); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
-  ctx.restore();
+  if (flash) { c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(0, -s * 0.5, s * 0.3, s * 0.5, 0, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
+  c.restore();
 }
 
 function drawPart(q) {
@@ -601,6 +763,7 @@ function drawHud(time) {
   ctx.fillText('❄ ' + Math.floor(S.supply) + ' / ' + SUPPLY_MAX, bx, by - fs * 0.6);
   ctx.fillStyle = 'rgba(255,255,255,0.12)'; roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
   ctx.fillStyle = S.supply < 1 ? '#ff8a8a' : '#e9f2ff'; roundRect(bx, by, Math.max(bh, (bw * S.supply) / SUPPLY_MAX), bh, bh / 2); ctx.fill();
+  if (S.intro) drawIntro(time, fs);
   if (S.banner) {
     const b = S.banner, a = Math.min(1, b.life / 0.4, (b.max - b.life) / 0.15 + 0.05);
     ctx.globalAlpha = a; ctx.textAlign = 'center';
@@ -610,6 +773,31 @@ function drawHud(time) {
     ctx.globalAlpha = 1;
   }
   ctx.textBaseline = 'alphabetic';
+}
+function wrapText(text, maxW) {
+  const words = text.split(' '), lines = [];
+  let line = '';
+  for (const w of words) { const t2 = line ? line + ' ' + w : w; if (ctx.measureText(t2).width > maxW && line) { lines.push(line); line = w; } else line = t2; }
+  if (line) lines.push(line);
+  return lines;
+}
+function drawIntro(time, fs) {
+  const it = S.intro, a = Math.max(0, Math.min(1, it.life / 0.4, (it.max - it.life) / 0.3 + 0.05));
+  const w = Math.min(W * 0.92, 420), hgt = fs * 4.4, x = W / 2 - w / 2, y = W < 620 ? fs * 4.6 : fs * 2.7;
+  const slide = (1 - Math.min(1, (it.max - it.life) / 0.3)) * -20;
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(9,20,42,0.92)'; roundRect(x, y + slide, w, hgt, 14); ctx.fill();
+  ctx.strokeStyle = '#f2b84b'; ctx.lineWidth = 2; ctx.stroke();
+  const fig = hgt * 0.78;
+  drawMouseFigure(ctx, it.type, x + fig * 0.62, y + slide + hgt - fs * 0.45, fig, time * 4, false, 0, figState(it.type));
+  const [name, tip] = mname(it.type);
+  const tx = x + fig * 1.25, tw = w - fig * 1.25 - 12;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#f2b84b'; ctx.font = `800 ${fs * 0.62}px system-ui, sans-serif`; ctx.fillText(tr('newMouse').toUpperCase(), tx, y + slide + fs * 1.05);
+  ctx.fillStyle = '#ffffff'; ctx.font = `800 ${fs * 0.95}px system-ui, sans-serif`; ctx.fillText(name, tx, y + slide + fs * 2.1);
+  ctx.fillStyle = '#cfe3ff'; ctx.font = `600 ${fs * 0.68}px system-ui, sans-serif`;
+  wrapText(tip, tw).slice(0, 2).forEach((ln, k) => ctx.fillText(ln, tx, y + slide + fs * 2.95 + k * fs * 0.85));
+  ctx.globalAlpha = 1; ctx.textBaseline = 'middle';
 }
 function pill(x, y, text, fs, color, align) {
   ctx.font = `800 ${fs}px system-ui, sans-serif`;
@@ -639,8 +827,27 @@ document.getElementById('mute').onclick = () => { audio.resume(); toggleMute(); 
 document.getElementById('btn-play').onclick = () => { audio.resume(); audio.sfx.click(); startGame(); };
 document.getElementById('btn-again').onclick = () => { audio.sfx.click(); startGame(); };
 document.querySelectorAll('[data-lang]').forEach((b) => {
-  b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('nsn_lang', lang); } catch (e) { /* ignore */ } applyLang(); audio.sfx.click(); };
+  b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('nsn_lang', lang); } catch (e) { /* ignore */ } applyLang(); buildAlmanac(); audio.sfx.click(); };
 });
+function buildAlmanac() {
+  const grid = document.getElementById('mice-grid');
+  grid.innerHTML = '';
+  for (const ty of ALMANAC) {
+    const el = document.createElement('div'); el.className = 'mouse';
+    const c = document.createElement('canvas'), px = 64, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = px * dpr; c.height = px * dpr; c.style.width = c.style.height = px + 'px';
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const sz = ty === 'K' ? 34 : ty === 'i' ? 30 : 48;
+    drawMouseFigure(g, ty, px / 2, px - 6, sz, 1, false, 0, figState(ty));
+    const [name, tip] = mname(ty);
+    const txt = document.createElement('div');
+    const nb = document.createElement('b'); nb.textContent = name;
+    const tp = document.createElement('span'); tp.textContent = tip;
+    txt.append(nb, tp); el.append(c, txt); grid.appendChild(el);
+  }
+}
+document.getElementById('btn-mice').onclick = () => { audio.sfx.click(); document.getElementById('card-start').classList.add('hidden'); document.getElementById('card-mice').classList.remove('hidden'); };
+document.getElementById('btn-back').onclick = () => { audio.sfx.click(); document.getElementById('card-mice').classList.add('hidden'); document.getElementById('card-start').classList.remove('hidden'); };
 
 // ------------------------------------------------------------------ loop
 let last = performance.now();
@@ -651,7 +858,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.addEventListener('resize', resize);
-resize(); applyLang();
+resize(); applyLang(); buildAlmanac();
 document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊';
 requestAnimationFrame(frame);
 

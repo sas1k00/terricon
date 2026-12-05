@@ -12,8 +12,11 @@ A snow-powered tower defense for the **Terricon Valley Christmas game jam**.
 ## Second prototype: Snow Avalanche (`pov/`) — feel test
 
 First-person view from the top of a snowy **terricon**: hold to pack a snowball (longer = bigger), aim with the mouse or finger, release —
-the ball rolls downhill, **grows on fresh snow, shrinks on bare coal**, and bowls over mice climbing to the tree. Torch mice melt the slope,
-shield mice (pot lids) only fall to big balls, the Mouse King arrives at 23:59:12. Survive until the midnight bell (2 minutes).
+the ball rolls downhill, **grows on fresh snow, shrinks on bare coal**, and bowls over mice climbing to the tree. Survive until the
+midnight bell (2.5 minutes). Plants-vs-Zombies-style roster, each with its own counter (new types get a "new mouse!" card; all are in
+the in-game almanac): torch mouse (melts the slope), thimble mouse (helmet takes one hit), skier (zigzags), shield mouse (pot lid, needs a
+big ball), gift mouse (bursts into 3 mouselings), jumper (vaults the first small ball on a candy cane), Karaganda miner (tunnels under
+the snow), drummer (speeds up mice nearby), and the Mouse King.
 Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. Open `/pov/` on the same server.
 
 ## How to play (tower defense prototype)
