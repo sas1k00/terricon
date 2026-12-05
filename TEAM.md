@@ -21,3 +21,6 @@ Do not edit the other person's zone without agreeing in chat first.
 - A: mice drawn bigger (×1.35 on phones, ×1.15 desktop), hitbox ×1.15.
 - A (agreed in chat): random night events in `pov/pov.js` (`EVENTS`, `EV`, `updateEvent`, `drawDark`): snowfall, black ice (+ skater mouse `k`), moon gone (darkness), coal dust. Strings `ev_*` added in all 3 languages.
 - A (agreed in chat, B's zone): pause button + Esc/P, auto-pause when the tab is hidden, pause card (resume / main menu), "main menu" on the result card. New ids in `index.html`: `#pause`, `#card-pause`, `#btn-resume`, `#btn-menu`, `#btn-menu-end`.
+- A: every night is randomised (`makePlan` in pov/pov.js): 2 early + 2 mid + 1 late special mice in shuffled order at random times, 4 packs at random times in random formations (wedge / line / column / blob), King at a random time with 2 escorts from that night's roster. Night events (`EVENTS`) unchanged.
+- A: snow economy: regen 2.0 → 1.2/s, reserve 10 → 12; a ball's price follows its size (`ballCost`: smallest 1, largest 6; the held ball shows ❄price). Regular spawns thinned (`5.0 - 1.6p`), tree lives 8 → 10. Bot check: skilled play wins about half the nights, casual play runs dry around 3:00.
+

@@ -13,13 +13,17 @@ const CW = (HALF * 2) / NX, CD = L / NZ;
 const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a session must last 3–10 min)
 const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midnight bell) over GAME_TIME
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
-const LIVES = 8;
+const LIVES = 10;
 // mice looked tiny on phones: draw them bigger (more on small screens) and grow the hitbox a bit so a hit matches what you see
 const MOUSE_HIT = 1.15;
 const mouseVis = () => (Math.min(W, H) < 500 ? 1.35 : 1.15);
-const SUPPLY_MAX = 10, SUPPLY_REGEN = 2.0; // snow per second: empty -> full in 5 s
+const SUPPLY_MAX = 12, SUPPLY_REGEN = 1.2; // snow per second: empty -> full in 10 s (snowfall doubles it)
+// price of a ball by size: smallest = 1 snow, largest = 6; grows faster than linearly so big balls are a real decision
+const COST_MIN = 1, COST_MAX = 6, COST_CURVE = 1.4;
+function ballCost(r) { const x = Math.max(0, Math.min(1, (r - BALL.minR) / (BALL.maxPackR - BALL.minR))); return COST_MIN + (COST_MAX - COST_MIN) * x ** COST_CURVE; }
+function radiusFor(cost) { const x = Math.max(0, Math.min(1, (cost - COST_MIN) / (COST_MAX - COST_MIN))) ** (1 / COST_CURVE); return BALL.minR + x * (BALL.maxPackR - BALL.minR); }
 const BALL = {
-  minR: 0.45, maxPackR: 1.3, packRate: 0.75, packCost: 2.5, // r grows packRate/s while holding, costs packCost snow/s
+  minR: 0.45, maxPackR: 1.3, packRate: 0.75, // radius grows packRate/s while you hold; price follows ballCost()
   v0: 6.5, gravity: 4.2, drag: 0.12, maxV: 16,
   grow: 0.06,               // volume gained per unit rolled on full snow
   chip: 0.02,               // volume lost per unit rolled on bare ground
@@ -39,12 +43,31 @@ const MICE = {
   k: { speed: 3.0, rad: 0.32, h: 0.9, score: 30 },                         // skater: only during black ice, 3x a plain mouse
   K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300, hp: 3 }, // Mouse King
 };
-// [type, second it starts appearing, spawn weight]
-const UNLOCK = [['m', 0, 5], ['t', 18, 2], ['h', 28, 2.5], ['z', 38, 2], ['s', 50, 1.6], ['g', 60, 1.6], ['j', 70, 2], ['d', 82, 1.8], ['b', 92, 1.2]]
-  .map(([ty, at, w]) => [ty, at * TS, w]);
+// Every night gets its own random plan (makePlan): which special mice come, in what order and when, where the
+// packs come from and in what formation, and when the King arrives with which escorts. Times are in the
+// 150-s units the schedule was tuned in, stretched by TS. Night events (EVENTS) are separate.
+const TIERS = [['t', 'h', 'z'], ['s', 'g', 'j'], ['d', 'b']];  // early / mid / late threats
+const TIER_PICK = [2, 2, 1];                                     // how many of each tier a night features
+const TIER_WINDOW = [[14, 42], [50, 90], [84, 99]];
+const WEIGHT = { t: 2, h: 2.5, z: 2, s: 1.6, g: 1.6, j: 2, d: 1.8, b: 1.2 };
+const PACK_WINDOW = [[8, 22], [36, 48], [62, 80], [116, 134]];
+const FORMATIONS = ['wedge', 'line', 'column', 'blob'];
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const between = (a, b) => a + Math.random() * (b - a);
+function makePlan() {
+  const unlock = [['m', 0, 5]]; // [type, night second it starts appearing, spawn weight]
+  TIERS.forEach((tier, k) => {
+    const picks = shuffle(tier.slice()).slice(0, TIER_PICK[k]);
+    const [a, b] = TIER_WINDOW[k], span = (b - a) / picks.length;
+    picks.forEach((ty, i) => unlock.push([ty, (a + span * i + Math.random() * span * 0.6) * TS, WEIGHT[ty]]));
+  });
+  const packs = PACK_WINDOW.map(([a, b], i) => ({ at: between(a, b) * TS, n: 5 + i + Math.floor(Math.random() * 2), form: FORMATIONS[Math.floor(Math.random() * FORMATIONS.length)] }));
+  const specials = unlock.slice(1).map((u) => u[0]).filter((ty) => ty !== 'z');
+  const escorts = [0, 1].map(() => (specials.length ? specials[Math.floor(Math.random() * specials.length)] : 'm'));
+  return { unlock, packs, kingAt: between(102, 112) * TS, escorts };
+}
 const INTRO = ['t', 's', 'h', 'z', 'g', 'j', 'd', 'b', 'k'];          // types that get a "new mouse!" card
 const ALMANAC = ['m', 't', 'h', 'z', 's', 'g', 'i', 'j', 'd', 'b', 'k', 'K'];
-const KING_AT = 104 * TS;
 // build phases: [night second it starts at, seconds to build]. Mice freeze and the clock stops while you build.
 const BUILDS = [[0, 20], [50, 12], [100, 12]].map(([at, dur]) => [at * TS, dur]);
 const WAVES = BUILDS.length;
@@ -63,7 +86,6 @@ const PIECES = {
   ramp: { cost: 2, w: 1.6, d: 1.2 },          // launches balls; they land like an avalanche (hits everything nearby)
   ice:  { cost: 2, w: 1.0, d: 4.0, life: 60 },// guides + speeds up balls; mice slip and slide back once
 };
-const PACKS = [[12, 5], [45, 6], [78, 7], [128, 8]].map(([at, n]) => [at * TS, n]);
 
 // ------------------------------------------------------------------ i18n (tiny)
 const STR = {
@@ -194,7 +216,7 @@ function newState() {
     mode: 'title', t: 0, lives: LIVES, score: 0, kills: 0, bestCombo: 0,
     supply: SUPPLY_MAX, snow, balls: [], mice: [], flyers: [], parts: [], pops: [],
     pack: null, aim: { x: 0, z: L * 0.6 }, pointerIn: false,
-    spawnT: 2, packsDone: new Set(), kingSpawned: false, shake: 0, banner: null, rumbleT: 0, bell: false,
+    spawnT: 2, plan: makePlan(), kingSpawned: false, shake: 0, banner: null, rumbleT: 0, bell: false,
     seen: new Set(), forced: new Set(), intro: null,
     pieces: [], build: null, buildsDone: new Set(), tool: 'wall', ghost: null, wave: 0,
     ev: null, evNext: EV.first, evBag: [], evLast: null,
@@ -226,18 +248,23 @@ function spawnMouse(type, x, z = L + 0.3) {
 }
 function pickType() {
   const pool = [];
-  for (const [ty, at, w] of UNLOCK) if (S.t >= at) pool.push([ty, ty === 'm' ? Math.max(1.5, w - S.t / 30) : w]);
+  for (const [ty, at, w] of S.plan.unlock) if (S.t >= at) pool.push([ty, ty === 'm' ? Math.max(1.5, w - S.t / 30) : w]);
   let r = Math.random() * pool.reduce((a, q) => a + q[1], 0);
   for (const [ty, w] of pool) { r -= w; if (r <= 0) return ty; }
   return 'm';
 }
-function spawnPack(n) {
-  const cx0 = (Math.random() * 2 - 1) * 2.5;
+function spawnPack(n, form) {
+  const cx0 = (Math.random() * 2 - 1) * (form === 'line' ? 1 : 2.5);
+  // packs mix plain mice with this night's early threats that have already shown up
+  const extras = S.plan.unlock.filter(([ty, at]) => TIERS[0].includes(ty) && S.t >= at).map(([ty]) => ty);
   for (let k = 0; k < n; k++) {
-    const row = Math.floor(k / 3), col = (k % 3) - 1;
-    const r = Math.random();
-    const type = S.t >= 28 * TS && r < 0.2 ? 'h' : S.t >= 18 * TS && r < 0.4 ? 't' : 'm';
-    spawnMouse(type, cx0 + col * 0.9 + (row % 2) * 0.45, L + 0.3 + row * 1.0);
+    let x, z;
+    if (form === 'line') { x = cx0 + (k - (n - 1) / 2) * 0.85; z = L + 0.3; }
+    else if (form === 'column') { x = cx0 + (Math.random() - 0.5) * 0.3; z = L + 0.3 + k * 0.9; }
+    else if (form === 'blob') { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 1.3; x = cx0 + Math.cos(a) * r; z = L + 1.3 + Math.sin(a) * r; }
+    else { const row = Math.floor(k / 3), col = (k % 3) - 1; x = cx0 + col * 0.9 + (row % 2) * 0.45; z = L + 0.3 + row * 1.0; } // wedge
+    const type = extras.length && Math.random() < 0.35 ? extras[Math.floor(Math.random() * extras.length)] : 'm';
+    spawnMouse(type, Math.max(-HALF + 0.5, Math.min(HALF - 0.5, x)), z);
   }
 }
 
@@ -299,22 +326,24 @@ function update(dt) {
 
   // packing
   if (S.pack) {
-    const grow = Math.min(BALL.packRate * dt, BALL.maxPackR - S.pack.r, (S.supply / BALL.packCost) * BALL.packRate);
-    if (grow > 0) { S.pack.r += grow; S.supply -= (grow / BALL.packRate) * BALL.packCost; }
+    // grow while held, paying the price difference; stop where the snow runs out
+    const nr = Math.min(BALL.maxPackR, S.pack.r + BALL.packRate * dt, radiusFor(S.pack.paid + S.supply));
+    if (nr > S.pack.r) { const c = ballCost(nr); S.supply = Math.max(0, S.supply - (c - S.pack.paid)); S.pack.paid = c; S.pack.r = nr; }
   }
 
   // spawns
   const p = S.t / GAME_TIME;
   S.spawnT -= dt;
   if (S.spawnT <= 0 && S.t < GAME_TIME - 6) {
-    S.spawnT = 3.6 - 1.2 * p + Math.random() * 0.5;
+    S.spawnT = 5.0 - 1.6 * p + Math.random() * 0.6; // sparser stream to match the scarcer snow
     spawnMouse(pickType());
   }
   // each new type makes a guaranteed first appearance at its unlock time (with its intro card)
-  for (const [ty, at] of UNLOCK) if (at > 0 && S.t >= at && !S.forced.has(ty)) { S.forced.add(ty); spawnMouse(ty, (Math.random() - 0.5) * 4); }
-  for (const [at, n] of PACKS) if (S.t >= at && !S.packsDone.has(at)) { S.packsDone.add(at); spawnPack(n); }
-  if (S.t >= KING_AT && !S.kingSpawned) {
-    S.kingSpawned = true; spawnMouse('K', 0); spawnMouse('s', -1.6); spawnMouse('s', 1.6);
+  for (const [ty, at] of S.plan.unlock) if (at > 0 && S.t >= at && !S.forced.has(ty)) { S.forced.add(ty); spawnMouse(ty, (Math.random() - 0.5) * 4); }
+  for (const pk of S.plan.packs) if (S.t >= pk.at && !pk.done) { pk.done = true; spawnPack(pk.n, pk.form); }
+  if (S.t >= S.plan.kingAt && !S.kingSpawned) {
+    const kx = between(-1.5, 1.5);
+    S.kingSpawned = true; spawnMouse('K', kx); spawnMouse(S.plan.escorts[0], kx - 1.6); spawnMouse(S.plan.escorts[1], kx + 1.6);
     S.banner = { text: tr('king'), life: 2.5, max: 2.5, color: '#ff6a6a' }; audio.sfx.boss();
   }
 
@@ -545,8 +574,8 @@ function popup(x, z, h, text, color) { S.pops.push({ x, z, h, text, color, life:
 // ------------------------------------------------------------------ actions
 function startPack() {
   if (S.mode !== 'play' || S.build || S.pack || S.supply < 1) { if (S.mode === 'play' && S.supply < 1) audio.sfx.deny(); return; }
-  S.supply -= 1;
-  S.pack = { r: BALL.minR };
+  S.supply -= COST_MIN;
+  S.pack = { r: BALL.minR, paid: COST_MIN };
   if (S.tut && S.tut.step === 'hold') setTut('aim');
   audio.sfx.rollStart();
 }
@@ -928,7 +957,7 @@ function drawBall(b) {
   ctx.restore();
   if (b.packing) {
     ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.max(12, R * 0.45)}px system-ui, sans-serif`; ctx.textAlign = 'center';
-    ctx.fillText('❄', c.x, c.y + R * 0.15);
+    ctx.fillText('❄' + Math.round(S.pack.paid), c.x, c.y + R * 0.15);
   }
   ctx.globalAlpha = 1;
 }
@@ -1283,7 +1312,7 @@ cv.addEventListener('pointermove', (e) => {
   if (S.build) S.ghost = { kind: S.tool, x: S.aim.x, z: S.aim.z, hp: 1, max: 1, life: 99 };
 });
 cv.addEventListener('pointerup', (e) => { aimFrom(e); if (!S.build) launch(); if (e.pointerType !== 'mouse') { S.pointerIn = false; if (S.build) S.ghost = null; } });
-cv.addEventListener('pointercancel', () => { if (S.pack) { S.supply += 1; S.pack = null; } });
+cv.addEventListener('pointercancel', () => { if (S.pack) { S.supply = Math.min(SUPPLY_MAX, S.supply + S.pack.paid); S.pack = null; } });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !S.pack) S.pointerIn = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
@@ -1344,4 +1373,4 @@ document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊';
 requestAnimationFrame(frame);
 
 // test / debug hook
-window.__pov = { startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };
+window.__pov = { makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };
