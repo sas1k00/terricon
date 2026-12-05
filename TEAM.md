@@ -15,3 +15,4 @@ Do not edit the other person's zone without agreeing in chat first.
 
 ## In progress
 - A: session length 150 → 210 s (brief requires 3–10 min); whole schedule stretched by `TS`.
+- A: HUD clock runs 18:00 → 00:00 over the night (FNAF-style), `CLOCK_START` in pov/pov.js.

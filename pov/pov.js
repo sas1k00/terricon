@@ -11,6 +11,7 @@ const K = 3.2;              // perspective strength: far scale = 1 / (1 + K)
 const NX = 16, NZ = 40;     // snow grid resolution
 const CW = (HALF * 2) / NX, CD = L / NZ;
 const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a session must last 3–10 min)
+const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midnight bell) over GAME_TIME
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 const LIVES = 8;
 const SUPPLY_MAX = 10, SUPPLY_REGEN = 1.4;
@@ -1032,11 +1033,12 @@ function drawHud(time) {
   if (S.mode === 'title') return;
   const fs = Math.max(14, Math.min(22, H * 0.035));
   ctx.textBaseline = 'middle';
-  // clock 23:58 -> 00:00
+  // night clock, FNAF-style: CLOCK_START:00 -> 00:00 compressed into GAME_TIME real seconds
   const left = Math.max(0, GAME_TIME - S.t);
-  const tot = 24 * 60 * 60 - left;
-  const hh = Math.floor(tot / 3600) % 24, mm = Math.floor(tot / 60) % 60, ss = Math.floor(tot % 60);
-  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+  const night = (24 - CLOCK_START) * 60;                       // in-game minutes in the night
+  const tot = CLOCK_START * 60 + Math.floor(Math.min(S.t, GAME_TIME) / GAME_TIME * night);
+  const hh = Math.floor(tot / 60) % 24, mm = tot % 60;
+  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   pill(W / 2, fs * 1.3, '🕛 ' + clock, fs * 1.1, left < 15 ? '#ffd36b' : '#f6efe0');
   // lives (trees) + score
   const row2 = W < 620 ? fs * 3.3 : fs * 1.3; // narrow screens: lives + score go under the clock
