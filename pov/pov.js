@@ -10,7 +10,8 @@ const HALF = 6;             // half width of the playable slope
 const K = 3.2;              // perspective strength: far scale = 1 / (1 + K)
 const NX = 16, NZ = 40;     // snow grid resolution
 const CW = (HALF * 2) / NX, CD = L / NZ;
-const GAME_TIME = 150;      // seconds until the midnight bell
+const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a session must last 3–10 min)
+const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 const LIVES = 8;
 const SUPPLY_MAX = 10, SUPPLY_REGEN = 1.4;
 const BALL = {
@@ -34,12 +35,13 @@ const MICE = {
   K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300, hp: 3 }, // Mouse King
 };
 // [type, second it starts appearing, spawn weight]
-const UNLOCK = [['m', 0, 5], ['t', 18, 2], ['h', 28, 2.5], ['z', 38, 2], ['s', 50, 1.6], ['g', 60, 1.6], ['j', 70, 2], ['d', 82, 1.8], ['b', 92, 1.2]];
+const UNLOCK = [['m', 0, 5], ['t', 18, 2], ['h', 28, 2.5], ['z', 38, 2], ['s', 50, 1.6], ['g', 60, 1.6], ['j', 70, 2], ['d', 82, 1.8], ['b', 92, 1.2]]
+  .map(([ty, at, w]) => [ty, at * TS, w]);
 const INTRO = ['t', 's', 'h', 'z', 'g', 'j', 'd', 'b'];          // types that get a "new mouse!" card
 const ALMANAC = ['m', 't', 'h', 'z', 's', 'g', 'i', 'j', 'd', 'b', 'K'];
-const KING_AT = 104;
+const KING_AT = 104 * TS;
 // build phases: [night second it starts at, seconds to build]. Mice freeze and the clock stops while you build.
-const BUILDS = [[0, 20], [50, 12], [100, 12]];
+const BUILDS = [[0, 20], [50, 12], [100, 12]].map(([at, dur]) => [at * TS, dur]);
 const WAVES = BUILDS.length;
 const MAX_PIECES = 8;
 const RAMP_VH = (vz) => 2.4 + vz * 0.15; // take-off speed: a short, predictable hop
@@ -49,7 +51,7 @@ const PIECES = {
   ramp: { cost: 2, w: 1.6, d: 1.2 },          // launches balls; they land like an avalanche (hits everything nearby)
   ice:  { cost: 2, w: 1.0, d: 4.0, life: 60 },// guides + speeds up balls; mice slip and slide back once
 };
-const PACKS = [[12, 5], [45, 6], [78, 7], [128, 8]];
+const PACKS = [[12, 5], [45, 6], [78, 7], [128, 8]].map(([at, n]) => [at * TS, n]);
 
 // ------------------------------------------------------------------ i18n (tiny)
 const STR = {
@@ -206,7 +208,7 @@ function spawnPack(n) {
   for (let k = 0; k < n; k++) {
     const row = Math.floor(k / 3), col = (k % 3) - 1;
     const r = Math.random();
-    const type = S.t >= 28 && r < 0.2 ? 'h' : S.t >= 18 && r < 0.4 ? 't' : 'm';
+    const type = S.t >= 28 * TS && r < 0.2 ? 'h' : S.t >= 18 * TS && r < 0.4 ? 't' : 'm';
     spawnMouse(type, cx0 + col * 0.9 + (row % 2) * 0.45, L + 0.3 + row * 1.0);
   }
 }

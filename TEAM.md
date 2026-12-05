@@ -1,0 +1,17 @@
+# Team zones / Зоны ответственности
+
+Two people, each with their own Claude Code, push to the same branch. To avoid merge conflicts, each owns a zone.
+Do not edit the other person's zone without agreeing in chat first.
+
+| Zone | Owner | What's inside |
+|---|---|---|
+| Gameplay & balance | A | `pov/pov.js`: `update*`, spawning, `MICE`, `UNLOCK`, `BUILDS`, `PACKS`, `KING_AT`, `GAME_TIME`, ball physics |
+| UI & content | B | `index.html`, menus, result screen, high scores, i18n strings (`STR`, `MSTR` in `pov/pov.js`), `README.md` |
+
+## Rules
+- Small commits; push right after each finished change.
+- `git pull --rebase` before every push. Never `git push --force`.
+- The deploy branch must always be playable: no console errors, the game reaches the result screen.
+
+## In progress
+- A: session length 150 → 210 s (brief requires 3–10 min); whole schedule stretched by `TS`.
