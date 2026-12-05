@@ -68,6 +68,11 @@
     .pulse { animation: tutpulse 1s ease-in-out infinite; border-color: #ffd36b !important; }
     @keyframes tutpulse { 50% { box-shadow: 0 0 0 5px rgba(255, 211, 107, .55); transform: scale(1.04); } }
     @media (max-height: 460px) { #tut { top: 48px; padding: 6px 10px; font-size: 13px; } #tut.in-build { top: 150px; } }
+    .diff { display: flex; gap: 6px; justify-content: center; margin: 10px 0 0; }
+    .diff button { flex: 0 1 120px; min-height: 40px; border-radius: 10px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .25); font-weight: 700; font-size: 14px; }
+    .diff button.active { background: rgba(159, 211, 255, .25); border-color: #9fd3ff; }
+    .diff button[data-diff="hard"].active { background: rgba(230, 59, 85, .3); border-color: #e63b55; }
+    .diff-tip { margin: 4px 0 0; font-size: 13px !important; opacity: .75; min-height: 1.3em; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -94,6 +99,8 @@
       <h1 data-t="title"></h1>
       <p data-t="sub"></p>
       <ul><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li><li data-t="how5"></li></ul>
+      <div class="diff" role="radiogroup"><button data-diff="easy" data-t="d_easy" role="radio"></button><button data-diff="normal" data-t="d_normal" role="radio"></button><button data-diff="hard" data-t="d_hard" role="radio"></button></div>
+      <p class="diff-tip" id="diff-tip"></p>
       <button class="big" id="btn-play" data-t="play"></button>
       <div class="row2"><button class="ghost" id="btn-tut" data-t="tutBtn"></button><button class="ghost" id="btn-mice" data-t="almanac"></button></div>
       <p id="portrait-tip" class="hidden" data-t="portrait"></p>

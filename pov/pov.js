@@ -13,7 +13,16 @@ const CW = (HALF * 2) / NX, CD = L / NZ;
 const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a session must last 3–10 min)
 const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midnight bell) over GAME_TIME
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
-const LIVES = 10;
+// difficulty levels: everything else in the game is tuned for 'normal'
+const DIFFS = {
+  easy:   { regen: 1.6, lives: 14, spawn: 1.35, speed: 0.85, kingHp: 2, pack: -1 },
+  normal: { regen: 1.2, lives: 10, spawn: 1.0,  speed: 1.0,  kingHp: 3, pack: 0 },
+  hard:   { regen: 1.0, lives: 7,  spawn: 0.8,  speed: 1.12, kingHp: 4, pack: 1 },
+};
+let diff = 'normal';
+try { const d = localStorage.getItem('nsn_pov_diff'); if (DIFFS[d]) diff = d; } catch (e) { /* ignore */ }
+const D = () => DIFFS[(S && S.diff) || diff];
+const LIVES = DIFFS.normal.lives; // kept for reference; a night uses D().lives
 // mice looked tiny on phones: draw them bigger (more on small screens) and grow the hitbox a bit so a hit matches what you see
 const MOUSE_HIT = 1.15;
 const mouseVis = () => (Math.min(W, H) < 500 ? 1.35 : 1.15);
@@ -98,7 +107,7 @@ const STR = {
     pause: 'Пауза', resume: 'Продолжить', menu: 'Главное меню',
     how4: 'Мыши с факелами топят снег. Мышей со щитом сбивает только большой ком', play: 'Играть', win: 'Полночь! Ёлка спасена', lose: 'Мыши добрались до ёлки',
     again: 'Ещё раз', score: 'Очки', best: 'Рекорд', portrait: 'Совет: поверни телефон горизонтально', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Мышиный король!',
-    detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}', newMouse: 'Новая мышь!', almanac: 'Все мыши', back: 'Назад', buildTitle: 'Стройка', go: 'В бой ▶', wall: 'Стена', ramp: 'Трамплин', ice: 'Лёд', buildBanner: 'Стройка!', wave: 'Волна {n}/{N}',
+    detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}', newMouse: 'Новая мышь!', almanac: 'Все мыши', d_easy: 'Лёгкая', d_normal: 'Обычная', d_hard: 'Трудная', d_easy_tip: 'Больше снега и жизней, мыши медленнее', d_normal_tip: 'Как задумано', d_hard_tip: 'Меньше снега, мыши быстрее, Король крепче', back: 'Назад', buildTitle: 'Стройка', go: 'В бой ▶', wall: 'Стена', ramp: 'Трамплин', ice: 'Лёд', buildBanner: 'Стройка!', wave: 'Волна {n}/{N}',
     tip_wall: 'Мыши обходят её или грызут — и сбиваются в кучу для комбо. Твой ком пробьёт стену.',
     tip_ramp: 'Ком взлетает и падает лавиной: сбивает всех рядом, даже щиты и напёрстки.',
     tip_ice: 'Ведёт комы прямо и разгоняет их. Мыши скользят назад (кроме лыжников).',
@@ -117,7 +126,7 @@ const STR = {
     pause: 'Paused', resume: 'Resume', menu: 'Main menu',
     how4: 'Torch mice melt the snow. Shield mice only fall to a big ball', play: 'Play', win: 'Midnight! The tree is safe', lose: 'The mice reached the tree',
     again: 'Play again', score: 'Score', best: 'Best', portrait: 'Tip: turn your phone sideways', combo: 'COMBO ×{n}', strike: 'STRIKE!', king: 'The Mouse King!',
-    detail: 'Mice knocked down: {k} · best combo: ×{c}', newMouse: 'New mouse!', almanac: 'All mice', back: 'Back', buildTitle: 'Build', go: 'Go ▶', wall: 'Wall', ramp: 'Ramp', ice: 'Ice', buildBanner: 'Build!', wave: 'Wave {n}/{N}',
+    detail: 'Mice knocked down: {k} · best combo: ×{c}', newMouse: 'New mouse!', almanac: 'All mice', d_easy: 'Easy', d_normal: 'Normal', d_hard: 'Hard', d_easy_tip: 'More snow and lives, slower mice', d_normal_tip: 'As designed', d_hard_tip: 'Less snow, faster mice, a tougher King', back: 'Back', buildTitle: 'Build', go: 'Go ▶', wall: 'Wall', ramp: 'Ramp', ice: 'Ice', buildBanner: 'Build!', wave: 'Wave {n}/{N}',
     tip_wall: 'Mice walk around it or gnaw through — they bunch up for combos. Your own ball crashes through it.',
     tip_ramp: 'Balls fly off it and land like an avalanche: everything nearby falls, shields and thimbles too.',
     tip_ice: 'Guides your balls straight and speeds them up. Mice slip and slide back (not skiers).',
@@ -136,7 +145,7 @@ const STR = {
     pause: 'Үзіліс', resume: 'Жалғастыру', menu: 'Басты мәзір',
     how4: 'Алауы бар тышқандар қарды ерітеді. Қалқанды тышқанды тек үлкен домалақ құлатады', play: 'Ойнау', win: 'Түн ортасы! Шырша аман', lose: 'Тышқандар шыршаға жетті',
     again: 'Қайта ойнау', score: 'Ұпай', best: 'Рекорд', portrait: 'Кеңес: телефонды көлденең бұр', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Тышқандар патшасы!',
-    detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}', newMouse: 'Жаңа тышқан!', almanac: 'Барлық тышқандар', back: 'Артқа', buildTitle: 'Құрылыс', go: 'Шайқас ▶', wall: 'Қабырға', ramp: 'Трамплин', ice: 'Мұз', buildBanner: 'Құрылыс!', wave: 'Толқын {n}/{N}',
+    detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}', newMouse: 'Жаңа тышқан!', almanac: 'Барлық тышқандар', d_easy: 'Жеңіл', d_normal: 'Қалыпты', d_hard: 'Қиын', d_easy_tip: 'Қар мен өмір көбірек, тышқандар баяу', d_normal_tip: 'Ойластырылғандай', d_hard_tip: 'Қар аз, тышқандар жылдам, Патша мықтырақ', back: 'Артқа', buildTitle: 'Құрылыс', go: 'Шайқас ▶', wall: 'Қабырға', ramp: 'Трамплин', ice: 'Мұз', buildBanner: 'Құрылыс!', wave: 'Толқын {n}/{N}',
     tip_wall: 'Тышқандар айналып өтеді не кеміреді — комбоға жиналады. Өз домалағың оны бұзып өтеді.',
     tip_ramp: 'Домалақ ұшып, көшкіндей құлайды: жанындағының бәрін, қалқан мен оймақты да құлатады.',
     tip_ice: 'Домалақтарды түзу бағыттап, жылдамдатады. Тышқандар тайып, артқа сырғиды (шаңғышылардан басқа).',
@@ -213,7 +222,7 @@ function newState() {
   const snow = [];
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) snow.push(0.75 + hash(i, j) * 0.25);
   return {
-    mode: 'title', t: 0, lives: LIVES, score: 0, kills: 0, bestCombo: 0,
+    mode: 'title', diff, t: 0, lives: DIFFS[diff].lives, score: 0, kills: 0, bestCombo: 0,
     supply: SUPPLY_MAX, snow, balls: [], mice: [], flyers: [], parts: [], pops: [],
     pack: null, aim: { x: 0, z: L * 0.6 }, pointerIn: false,
     spawnT: 2, plan: makePlan(), kingSpawned: false, shake: 0, banner: null, rumbleT: 0, bell: false,
@@ -239,7 +248,7 @@ function eatSnow(x, z, radius, amount) {
 function spawnMouse(type, x, z = L + 0.3) {
   const d = MICE[type];
   const m = {
-    type, d, x: x !== undefined ? x : (Math.random() * 2 - 1) * (HALF - 0.8), z, hp: d.hp || 1, phase: Math.random() * 6.28, hit: 0, push: 0,
+    type, d, x: x !== undefined ? x : (Math.random() * 2 - 1) * (HALF - 0.8), z, hp: type === 'K' ? D().kingHp : d.hp || 1, phase: Math.random() * 6.28, hit: 0, push: 0,
     armor: d.armor || 0, pole: !!d.pole, under: !!d.dig, jumpT: 0, imm: 0, zt: Math.random() * 6.28, buffed: false,
   };
   S.mice.push(m);
@@ -319,7 +328,7 @@ function update(dt) {
   updateTut(dt);
   updateEvent(dt);
   const ev = S.ev && S.ev.type;
-  S.supply = Math.min(SUPPLY_MAX, S.supply + SUPPLY_REGEN * (ev === 'snow' ? EV.snowRegen : 1) * dt);
+  S.supply = Math.min(SUPPLY_MAX, S.supply + D().regen * (ev === 'snow' ? EV.snowRegen : 1) * dt);
   // snowfall slowly refills the slope (fast in a snowfall, not at all in coal dust)
   const refill = ev === 'snow' ? EV.snowSlope : ev === 'coal' ? 0 : 0.012;
   if (refill) for (let k = 0; k < S.snow.length; k++) if (S.snow[k] < 1) S.snow[k] = Math.min(1, S.snow[k] + refill * dt);
@@ -335,12 +344,12 @@ function update(dt) {
   const p = S.t / GAME_TIME;
   S.spawnT -= dt;
   if (S.spawnT <= 0 && S.t < GAME_TIME - 6) {
-    S.spawnT = 5.0 - 1.6 * p + Math.random() * 0.6; // sparser stream to match the scarcer snow
+    S.spawnT = (5.0 - 1.6 * p + Math.random() * 0.6) * D().spawn; // sparser stream to match the scarcer snow
     spawnMouse(pickType());
   }
   // each new type makes a guaranteed first appearance at its unlock time (with its intro card)
   for (const [ty, at] of S.plan.unlock) if (at > 0 && S.t >= at && !S.forced.has(ty)) { S.forced.add(ty); spawnMouse(ty, (Math.random() - 0.5) * 4); }
-  for (const pk of S.plan.packs) if (S.t >= pk.at && !pk.done) { pk.done = true; spawnPack(pk.n, pk.form); }
+  for (const pk of S.plan.packs) if (S.t >= pk.at && !pk.done) { pk.done = true; spawnPack(Math.max(3, pk.n + D().pack), pk.form); }
   if (S.t >= S.plan.kingAt && !S.kingSpawned) {
     const kx = between(-1.5, 1.5);
     S.kingSpawned = true; spawnMouse('K', kx); spawnMouse(S.plan.escorts[0], kx - 1.6); spawnMouse(S.plan.escorts[1], kx + 1.6);
@@ -496,7 +505,7 @@ function updateMice(dt) {
     if (m.hit > 0) m.hit -= dt;
     if (m.imm > 0) m.imm -= dt;
     if (m.push > 0) { const k = Math.min(m.push, 4 * dt); m.z += k; m.push -= k; continue; }
-    let sp = m.d.speed;
+    let sp = m.d.speed * D().speed;
     if (m.under) { // Karaganda miner tunnels under the snow, then pops out
       sp = m.d.digSpeed;
       if (m.z <= m.d.dig) { m.under = false; m.imm = 0.3; puff(m.x, m.z, 0.2, 18, '#ffffff'); audio.sfx.thud(0.3); }
@@ -736,12 +745,13 @@ function endGame(win) {
   document.getElementById('buildbar').classList.add('hidden');
   if (!win) audio.sfx.lose(); else audio.sfx.win();
   let best = 0;
-  try { best = Math.max(S.score, +(localStorage.getItem('nsn_pov_best') || 0)); localStorage.setItem('nsn_pov_best', best); } catch (e) { best = S.score; }
+  const bestKey = 'nsn_pov_best_' + S.diff;
+  try { best = Math.max(S.score, +(localStorage.getItem(bestKey) || 0)); localStorage.setItem(bestKey, best); } catch (e) { best = S.score; }
   setTimeout(() => {
     document.getElementById('end-title').textContent = tr(win ? 'win' : 'lose');
     document.getElementById('end-score').textContent = S.score;
     document.getElementById('end-best').textContent = best;
-    document.getElementById('end-detail').textContent = tr('detail', { k: S.kills, c: S.bestCombo });
+    document.getElementById('end-detail').textContent = tr('d_' + S.diff) + ' · ' + tr('detail', { k: S.kills, c: S.bestCombo });
     if (S.mode !== 'end') return; // the player already left for the menu
     showCard('card-end');
     audio.playMusic('menu');
@@ -1010,7 +1020,7 @@ function drawFlyer(f, time) {
 }
 
 // default look of a fresh mouse of this type (for the intro card and the almanac)
-function figState(type) { const d = MICE[type]; return { hp: d.hp || 1, armor: d.armor || 0, pole: !!d.pole, flying: false }; }
+function figState(type) { const d = MICE[type]; return { hp: type === 'K' ? D().kingHp : d.hp || 1, armor: d.armor || 0, pole: !!d.pole, flying: false }; }
 
 function drawThimble(c, x, y, s) { // y = bottom edge of the thimble
   const g = c.createLinearGradient(x - s * 0.16, 0, x + s * 0.16, 0);
@@ -1118,7 +1128,8 @@ function drawMouseFigure(c, type, x, y, s, t, flash, rot, st) {
     c.fillStyle = '#ffd36b'; c.beginPath();
     c.moveTo(-s * 0.15, -s * 0.86); c.lineTo(-s * 0.17, -s * 1.02); c.lineTo(-s * 0.07, -s * 0.94); c.lineTo(0, -s * 1.06);
     c.lineTo(s * 0.07, -s * 0.94); c.lineTo(s * 0.17, -s * 1.02); c.lineTo(s * 0.15, -s * 0.86); c.closePath(); c.fill();
-    for (let i = 0; i < 3; i++) { c.fillStyle = i < st.hp ? '#ff5a6a' : 'rgba(255,255,255,0.2)'; c.beginPath(); c.arc((i - 1) * s * 0.12, -s * 1.15, s * 0.04, 0, 6.283); c.fill(); }
+    const pips = D().kingHp; // one pip per hit the King can take on this difficulty
+    for (let i = 0; i < pips; i++) { c.fillStyle = i < st.hp ? '#ff5a6a' : 'rgba(255,255,255,0.2)'; c.beginPath(); c.arc((i - (pips - 1) / 2) * s * 0.12, -s * 1.15, s * 0.04, 0, 6.283); c.fill(); }
   }
   if (flash) { c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(0, -s * 0.5, s * 0.3, s * 0.5, 0, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
   c.restore();
@@ -1229,7 +1240,8 @@ function drawHud(time) {
   pill(W / 2, fs * 1.3 * (1 + 0.25 * fl), '🕛 ' + clock, fs * 1.1 * (1 + 0.35 * fl), left < 15 || fl > 0 ? '#ffd36b' : '#f6efe0');
   // lives (trees) + score
   const row2 = W < 620 ? fs * 3.3 : fs * 1.3; // narrow screens: lives + score go under the clock
-  pill(0, row2, '🎄'.repeat(S.lives) + '·'.repeat(LIVES - S.lives), fs * (W < 620 ? 0.85 : 1), '#fff', 'left');
+  const maxLives = D().lives;
+  pill(0, row2, maxLives <= 10 ? '🎄'.repeat(S.lives) + '·'.repeat(maxLives - S.lives) : `🎄 ${S.lives}/${maxLives}`, fs * (W < 620 ? 0.85 : 1), '#fff', 'left');
   pill(W - fs * 3.5, row2, '★ ' + S.score, fs, '#ffd36b');
   if (S.ev) { // active event: name + seconds left
     const name = tr('ev_' + S.ev.type).split('!')[0];
@@ -1373,4 +1385,13 @@ document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊';
 requestAnimationFrame(frame);
 
 // test / debug hook
-window.__pov = { makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };
+function setDiff(d) {
+  if (!DIFFS[d]) return;
+  diff = d;
+  try { localStorage.setItem('nsn_pov_diff', d); } catch (e) { /* ignore */ }
+  document.querySelectorAll('[data-diff]').forEach((b) => { b.classList.toggle('active', b.dataset.diff === d); b.setAttribute('aria-checked', b.dataset.diff === d); });
+  document.getElementById('diff-tip').textContent = tr('d_' + d + '_tip');
+}
+document.querySelectorAll('[data-diff]').forEach((b) => { b.onclick = () => { audio.sfx.click(); setDiff(b.dataset.diff); }; });
+setDiff(diff);
+window.__pov = { setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };
