@@ -36,18 +36,26 @@ const MICE = {
   j: { speed: 1.05, rad: 0.32, h: 0.9, score: 20, pole: true },            // jumper: vaults over the first small ball
   d: { speed: 0.95, rad: 0.34, h: 0.9, score: 25, dig: 7, digSpeed: 1.5 }, // Karaganda miner: tunnels until z < dig
   b: { speed: 0.85, rad: 0.36, h: 0.95, score: 30, drum: 2.4, buff: 1.45 },// drummer: speeds up mice nearby
+  k: { speed: 3.0, rad: 0.32, h: 0.9, score: 30 },                         // skater: only during black ice, 3x a plain mouse
   K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300, hp: 3 }, // Mouse King
 };
 // [type, second it starts appearing, spawn weight]
 const UNLOCK = [['m', 0, 5], ['t', 18, 2], ['h', 28, 2.5], ['z', 38, 2], ['s', 50, 1.6], ['g', 60, 1.6], ['j', 70, 2], ['d', 82, 1.8], ['b', 92, 1.2]]
   .map(([ty, at, w]) => [ty, at * TS, w]);
-const INTRO = ['t', 's', 'h', 'z', 'g', 'j', 'd', 'b'];          // types that get a "new mouse!" card
-const ALMANAC = ['m', 't', 'h', 'z', 's', 'g', 'i', 'j', 'd', 'b', 'K'];
+const INTRO = ['t', 's', 'h', 'z', 'g', 'j', 'd', 'b', 'k'];          // types that get a "new mouse!" card
+const ALMANAC = ['m', 't', 'h', 'z', 's', 'g', 'i', 'j', 'd', 'b', 'k', 'K'];
 const KING_AT = 104 * TS;
 // build phases: [night second it starts at, seconds to build]. Mice freeze and the clock stops while you build.
 const BUILDS = [[0, 20], [50, 12], [100, 12]].map(([at, dur]) => [at * TS, dur]);
 const WAVES = BUILDS.length;
 const MAX_PIECES = 8;
+// random night events: one at a time, all four before any repeats; they never start in the tutorial,
+// right before a build phase, or in the last seconds of the night
+const EVENTS = ['snow', 'ice', 'dark', 'coal'];
+const EV = { first: 40, dur: 18, gapMin: 20, gapMax: 28, lastStart: GAME_TIME - 20,
+  snowRegen: 2, snowSlope: 0.08,        // snowfall: supply regen x2, slope refills ~7x faster
+  iceMice: 1.6, iceAccel: 2.5, iceMaxV: 1.3, skaters: [4, 9, 14], // black ice
+  coalEvery: 0.9 };                     // coal dust: a black patch lands this often (seconds)
 const RAMP_VH = (vz) => 2.4 + vz * 0.15; // take-off speed: a short, predictable hop
 // w = width across the slope, d = depth along the slope (world units)
 const PIECES = {
@@ -61,6 +69,11 @@ const PACKS = [[12, 5], [45, 6], [78, 7], [128, 8]].map(([at, n]) => [at * TS, n
 const STR = {
   ru: { feel: 'Прототип · проверка ощущений', title: 'Снежная лавина', sub: 'Щелкунчик держит вершину террикона. Мыши лезут к ёлке — продержись до полуночи!',
     how1: 'Зажми — лепи снежок (дольше держишь — больше ком)', how2: 'Веди мышью или пальцем — целься', how3: 'Отпусти — ком катится вниз: растёт на белом снегу, тает на чёрном угле', coal: 'Чёрное — уголь: тут ком тает! Кати по снегу',
+    ev_snow: '❄ Снегопад! Снег на склоне и запас снежков восстанавливаются быстрее',
+    ev_ice: '⛸ Гололёд! Комы скользят и не растут, мыши бегут быстрее — идут мыши на коньках',
+    ev_dark: '🌑 Луна скрылась! Темно — следи за светящимися глазами мышей',
+    ev_coal: '⛏ Угольная пыль! Ветер с шахты чернит склон — кати по белому снегу',
+    pause: 'Пауза', resume: 'Продолжить', menu: 'Главное меню',
     how4: 'Мыши с факелами топят снег. Мышей со щитом сбивает только большой ком', play: 'Играть', win: 'Полночь! Ёлка спасена', lose: 'Мыши добрались до ёлки',
     again: 'Ещё раз', score: 'Очки', best: 'Рекорд', portrait: 'Совет: поверни телефон горизонтально', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Мышиный король!',
     detail: 'Сбито мышей: {k} · лучшее комбо: ×{c}', newMouse: 'Новая мышь!', almanac: 'Все мыши', back: 'Назад', buildTitle: 'Стройка', go: 'В бой ▶', wall: 'Стена', ramp: 'Трамплин', ice: 'Лёд', buildBanner: 'Стройка!', wave: 'Волна {n}/{N}',
@@ -75,6 +88,11 @@ const STR = {
     tut_done: 'Готово! Продержись до полуночи. Каждая новая мышь покажет, как её победить.' },
   en: { feel: 'Prototype · feel test', title: 'Snow Avalanche', sub: 'The Nutcracker holds the top of the terricon. Mice are climbing to the tree — hold until midnight!',
     how1: 'Hold to pack a snowball (hold longer = bigger)', how2: 'Move the mouse or your finger to aim', how3: 'Release — it rolls downhill: grows on white snow, melts on black coal', coal: 'Black is coal: your ball melts here! Roll on snow',
+    ev_snow: '❄ Snowfall! Slope snow and your snowball supply refill faster',
+    ev_ice: '⛸ Black ice! Balls slide and don’t grow, mice run faster — skater mice are coming',
+    ev_dark: '🌑 The moon is gone! It’s dark — watch for glowing mouse eyes',
+    ev_coal: '⛏ Coal dust! Wind from the mine blackens the slope — roll on white snow',
+    pause: 'Paused', resume: 'Resume', menu: 'Main menu',
     how4: 'Torch mice melt the snow. Shield mice only fall to a big ball', play: 'Play', win: 'Midnight! The tree is safe', lose: 'The mice reached the tree',
     again: 'Play again', score: 'Score', best: 'Best', portrait: 'Tip: turn your phone sideways', combo: 'COMBO ×{n}', strike: 'STRIKE!', king: 'The Mouse King!',
     detail: 'Mice knocked down: {k} · best combo: ×{c}', newMouse: 'New mouse!', almanac: 'All mice', back: 'Back', buildTitle: 'Build', go: 'Go ▶', wall: 'Wall', ramp: 'Ramp', ice: 'Ice', buildBanner: 'Build!', wave: 'Wave {n}/{N}',
@@ -89,6 +107,11 @@ const STR = {
     tut_done: 'You’re ready! Hold out until midnight. Each new mouse shows how to beat it.' },
   kk: { feel: 'Прототип · сезімді тексеру', title: 'Қар көшкіні', sub: 'Жаңғақ шағушы террикон басын қорғайды. Тышқандар шыршаға өрмелеп келеді — түн ортасына дейін шыда!',
     how1: 'Басып тұр — қар домалағын жаса (ұзақ ұстасаң — үлкен)', how2: 'Тінтуірмен немесе саусақпен бағытта', how3: 'Жібер — домалақ төмен домалайды: ақ қарда үлкейеді, қара көмірде ериді', coal: 'Қара — көмір: мұнда домалақ ериді! Қармен домалат',
+    ev_snow: '❄ Қар жауды! Беткейдегі қар мен домалақ қоры тезірек толады',
+    ev_ice: '⛸ Көктайғақ! Домалақтар сырғанайды, үлкеймейді, тышқандар жылдамырақ — конькиші тышқандар келеді',
+    ev_dark: '🌑 Ай бұлтқа жасырынды! Қараңғы — тышқандардың жарқыраған көзіне қара',
+    ev_coal: '⛏ Көмір шаңы! Шахтадан соққан жел беткейді қарайтады — ақ қармен домалат',
+    pause: 'Үзіліс', resume: 'Жалғастыру', menu: 'Басты мәзір',
     how4: 'Алауы бар тышқандар қарды ерітеді. Қалқанды тышқанды тек үлкен домалақ құлатады', play: 'Ойнау', win: 'Түн ортасы! Шырша аман', lose: 'Тышқандар шыршаға жетті',
     again: 'Қайта ойнау', score: 'Ұпай', best: 'Рекорд', portrait: 'Кеңес: телефонды көлденең бұр', combo: 'КОМБО ×{n}', strike: 'СТРАЙК!', king: 'Тышқандар патшасы!',
     detail: 'Құлатылған тышқандар: {k} · үздік комбо: ×{c}', newMouse: 'Жаңа тышқан!', almanac: 'Барлық тышқандар', back: 'Артқа', buildTitle: 'Құрылыс', go: 'Шайқас ▶', wall: 'Қабырға', ramp: 'Трамплин', ice: 'Мұз', buildBanner: 'Құрылыс!', wave: 'Толқын {n}/{N}',
@@ -108,17 +131,17 @@ const MSTR = {
     h: ['Мышь в напёрстке', 'Напёрсток выдерживает один удар.'], z: ['Мышь-лыжник', 'Петляет по склону. Целься с упреждением.'],
     g: ['Мышь с подарком', 'Подарок лопается — выбегают 3 мышонка.'], i: ['Мышонок', 'Маленький и очень быстрый.'],
     j: ['Мышь-прыгун', 'Перепрыгивает первый маленький ком.'], d: ['Мышь-шахтёр', 'Копает под снегом и вылезает у вершины.'],
-    b: ['Мышь-барабанщик', 'Ускоряет мышей рядом. Сбей первым!'], K: ['Мышиный король', 'Нужно 3 удара большим комом.'] },
+    b: ['Мышь-барабанщик', 'Ускоряет мышей рядом. Сбей первым!'], k: ['Мышь на коньках', 'Приходит в гололёд. Очень быстрая — целься с упреждением.'], K: ['Мышиный король', 'Нужно 3 удара большим комом.'] },
   en: { m: ['Mouse', 'Just runs for the tree.'], t: ['Torch mouse', 'Melts the snow — balls shrink on coal.'], s: ['Shield mouse', 'Small balls shatter. Pack a big one!'],
     h: ['Thimble mouse', 'The thimble takes one hit.'], z: ['Skier mouse', 'Zigzags across the slope. Aim ahead of it.'],
     g: ['Gift mouse', 'The present bursts into 3 mouselings.'], i: ['Mouseling', 'Tiny and very fast.'],
     j: ['Jumper mouse', 'Vaults over the first small ball.'], d: ['Miner mouse', 'Digs under the snow, pops out near the top.'],
-    b: ['Drummer mouse', 'Speeds up mice nearby. Hit it first!'], K: ['Mouse King', 'Takes 3 hits from a big ball.'] },
+    b: ['Drummer mouse', 'Speeds up mice nearby. Hit it first!'], k: ['Skater mouse', 'Comes with black ice. Very fast — aim ahead of it.'], K: ['Mouse King', 'Takes 3 hits from a big ball.'] },
   kk: { m: ['Тышқан', 'Шыршаға қарай жүгіреді.'], t: ['Алауы бар тышқан', 'Қарды ерітеді — көмірде домалақ кішірейеді.'], s: ['Қалқанды тышқан', 'Кішкене домалақ сынады. Үлкенін жаса!'],
     h: ['Оймақ киген тышқан', 'Оймақ бір соққыға шыдайды.'], z: ['Шаңғышы тышқан', 'Беткейде ирелеңдейді. Алдын ала көзде.'],
     g: ['Сыйлықты тышқан', 'Сыйлық жарылып, 3 кішкентай тышқан шығады.'], i: ['Кішкентай тышқан', 'Кішкентай әрі өте жылдам.'],
     j: ['Секіргіш тышқан', 'Алғашқы кішкене домалақтан секіріп өтеді.'], d: ['Шахтёр тышқан', 'Қар астымен қазып, шыңға жақын шығады.'],
-    b: ['Дабылшы тышқан', 'Жанындағы тышқандарды жылдамдатады. Алдымен соны құлат!'], K: ['Тышқандар патшасы', 'Үлкен домалақпен 3 рет соғу керек.'] },
+    b: ['Дабылшы тышқан', 'Жанындағы тышқандарды жылдамдатады. Алдымен соны құлат!'], k: ['Конькиші тышқан', 'Көктайғақта келеді. Өте жылдам — алдын ала көзде.'], K: ['Тышқандар патшасы', 'Үлкен домалақпен 3 рет соғу керек.'] },
 };
 const mname = (type) => (MSTR[lang] || MSTR.en)[type];
 let lang = 'ru';
@@ -174,6 +197,7 @@ function newState() {
     spawnT: 2, packsDone: new Set(), kingSpawned: false, shake: 0, banner: null, rumbleT: 0, bell: false,
     seen: new Set(), forced: new Set(), intro: null,
     pieces: [], build: null, buildsDone: new Set(), tool: 'wall', ghost: null, wave: 0,
+    ev: null, evNext: EV.first, evBag: [], evLast: null,
   };
 }
 S = newState();
@@ -217,6 +241,41 @@ function spawnPack(n) {
   }
 }
 
+// ------------------------------------------------------------------ night events
+function evBagNext() {
+  if (!S.evBag.length) { // shuffle a fresh bag; never the same event twice in a row
+    S.evBag = EVENTS.slice().sort(() => Math.random() - 0.5);
+    if (S.evBag[0] === S.evLast) S.evBag.push(S.evBag.shift());
+  }
+  return S.evBag.shift();
+}
+function startEvent(type) {
+  S.ev = { type, t: 0, dur: EV.dur, coalT: 0, skaters: 0 }; S.evLast = type;
+  S.banner = { text: tr('ev_' + type), life: 4, max: 4, color: { snow: '#ffffff', ice: '#9fdcff', dark: '#c9b8ff', coal: '#ffb36b' }[type] };
+  audio.sfx.wave();
+}
+function updateEvent(dt) {
+  if (S.ev) {
+    const e = S.ev; e.t += dt;
+    if (e.type === 'ice') while (e.skaters < EV.skaters.length && e.t >= EV.skaters[e.skaters]) { e.skaters++; spawnMouse('k'); }
+    if (e.type === 'coal') {
+      e.coalT -= dt;
+      if (e.coalT <= 0) {
+        e.coalT = EV.coalEvery;
+        const x = (Math.random() * 2 - 1) * (HALF - 1), z = 3 + Math.random() * (L - 6);
+        eatSnow(x, z, 1.1, 1); puff(x, z, 0.2, 12, '#2b2a33');
+      }
+    }
+    if (e.t >= e.dur) { S.ev = null; S.evNext = S.t + EV.gapMin + Math.random() * (EV.gapMax - EV.gapMin); }
+    return;
+  }
+  if (S.t < S.evNext || S.tut || S.t > EV.lastStart) return;
+  const build = BUILDS.find(([at]) => at > S.t && at - S.t < EV.dur + 2);
+  if (build) { S.evNext = build[0] + 3; return; } // would run into a build phase: wait until it is over
+  startEvent(evBagNext());
+}
+const evAlpha = (type) => { const e = S.ev; if (!e || e.type !== type) return 0; return Math.max(0, Math.min(1, e.t / 1, (e.dur - e.t) / 1)); };
+
 // ------------------------------------------------------------------ update
 function update(dt) {
   if (S.clockFlash > 0) S.clockFlash -= dt * 0.9; // fades during build phases and menus too
@@ -231,9 +290,12 @@ function update(dt) {
   }
   S.t += dt;
   updateTut(dt);
-  S.supply = Math.min(SUPPLY_MAX, S.supply + SUPPLY_REGEN * dt);
-  // snowfall slowly refills the slope
-  for (let k = 0; k < S.snow.length; k++) if (S.snow[k] < 1) S.snow[k] = Math.min(1, S.snow[k] + 0.012 * dt);
+  updateEvent(dt);
+  const ev = S.ev && S.ev.type;
+  S.supply = Math.min(SUPPLY_MAX, S.supply + SUPPLY_REGEN * (ev === 'snow' ? EV.snowRegen : 1) * dt);
+  // snowfall slowly refills the slope (fast in a snowfall, not at all in coal dust)
+  const refill = ev === 'snow' ? EV.snowSlope : ev === 'coal' ? 0 : 0.012;
+  if (refill) for (let k = 0; k < S.snow.length; k++) if (S.snow[k] < 1) S.snow[k] = Math.min(1, S.snow[k] + refill * dt);
 
   // packing
   if (S.pack) {
@@ -294,6 +356,9 @@ function updateBalls(dt) {
           onIce = true; b.vx += (pc.x - b.x) * 10 * dt; b.vx *= 1 - 5 * dt; b.vz = Math.min(BALL.maxV * 1.2, b.vz + 6 * dt);
         }
       }
+    }
+    if (S.ev && S.ev.type === 'ice' && !b.air && b.z < L) { // black ice: the whole slope is a rink
+      onIce = true; b.vz = Math.min(BALL.maxV * EV.iceMaxV, b.vz + EV.iceAccel * dt);
     }
     if (b.z < L) {
       if (Math.abs(b.x) > HALF - b.r * 0.6) { // bounce off the rocky sides
@@ -407,6 +472,7 @@ function updateMice(dt) {
       sp = m.d.digSpeed;
       if (m.z <= m.d.dig) { m.under = false; m.imm = 0.3; puff(m.x, m.z, 0.2, 18, '#ffffff'); audio.sfx.thud(0.3); }
     }
+    if (S.ev && S.ev.type === 'ice' && !m.under && m.type !== 'k' && m.type !== 'K') sp *= EV.iceMice;
     m.buffed = false;
     if (!m.under) for (const dr of drummers) if (dr !== m && Math.hypot(dr.x - m.x, dr.z - m.z) < dr.d.drum) { sp *= dr.d.buff; m.buffed = true; break; }
     if (m.jumpT > 0) { m.jumpT -= dt; sp = 2.2; } // mid-vault
@@ -428,7 +494,7 @@ function updateMice(dt) {
     if (m.d.zig) { m.zt += dt; m.x += Math.cos(m.zt * 1.6) * m.d.zig * dt; }
     else m.x += Math.sin(m.phase * 0.3) * 0.25 * dt;
     m.x = Math.max(-HALF + 0.4, Math.min(HALF - 0.4, m.x));
-    if (!m.under && m.jumpT <= 0 && m.type !== 'z' && m.type !== 'K') for (const pc of S.pieces) { // ice: slip once, slide back
+    if (!m.under && m.jumpT <= 0 && m.type !== 'z' && m.type !== 'k' && m.type !== 'K') for (const pc of S.pieces) { // ice: slip once, slide back
       if (pc.kind !== 'ice' || (m.slips && m.slips.has(pc))) continue;
       if (Math.abs(m.x - pc.x) < PIECES.ice.w / 2 && Math.abs(m.z - pc.z) < PIECES.ice.d / 2) {
         (m.slips = m.slips || new Set()).add(pc); m.push = 1.6; m.hit = 0.1; audio.sfx.slip(); popup(m.x, m.z, 1.1, '≈', '#bfe9ff'); break;
@@ -593,15 +659,50 @@ function tutOnEndBuild() { // the night starts: three practice mice wait where a
   setTut('hold');
 }
 
+const CARDS = ['card-start', 'card-mice', 'card-end', 'card-pause'];
+function showCard(id) { // id = null hides the whole overlay
+  for (const c of CARDS) document.getElementById(c).classList.toggle('hidden', c !== id);
+  document.getElementById('ov').classList.toggle('hidden', !id);
+}
+let paused = false;
+function pauseGame() {
+  if (S.mode !== 'play' || paused) return;
+  paused = true;
+  if (S.pack) { S.pack = null; S.pointerIn = false; } // a snowball being packed is dropped, not thrown
+  document.getElementById('buildbar').classList.add('hidden');
+  document.getElementById('tut').classList.add('hidden');
+  document.getElementById('pause').classList.add('hidden');
+  showCard('card-pause');
+}
+function resumeGame() {
+  if (!paused) return;
+  paused = false;
+  showCard(null);
+  if (S.build) document.getElementById('buildbar').classList.remove('hidden');
+  if (S.tut) document.getElementById('tut').classList.remove('hidden');
+  document.getElementById('pause').classList.remove('hidden');
+}
+function toMenu() {
+  paused = false;
+  S = newState(); // mode 'title': the slope idles behind the start card
+  document.getElementById('buildbar').classList.add('hidden');
+  document.getElementById('tut').classList.add('hidden');
+  document.getElementById('pause').classList.add('hidden');
+  showCard('card-start');
+  audio.playMusic('menu');
+}
 function startGame() {
+  paused = false;
   S = newState(); S.mode = 'play';
+  document.getElementById('pause').classList.remove('hidden');
   if (!tutSeen()) setTut('tool'); else { S.tut = null; document.getElementById('tut').classList.add('hidden'); }
-  document.getElementById('ov').classList.add('hidden');
+  showCard(null);
   audio.resume(); audio.playMusic('jingle2');
 }
 function endGame(win) {
   if (S.mode !== 'play') return;
   S.mode = 'end'; S.pack = null; S.build = null;
+  document.getElementById('pause').classList.add('hidden');
   if (S.tut) finishTut();
   document.getElementById('buildbar').classList.add('hidden');
   if (!win) audio.sfx.lose(); else audio.sfx.win();
@@ -612,9 +713,8 @@ function endGame(win) {
     document.getElementById('end-score').textContent = S.score;
     document.getElementById('end-best').textContent = best;
     document.getElementById('end-detail').textContent = tr('detail', { k: S.kills, c: S.bestCombo });
-    document.getElementById('card-start').classList.add('hidden');
-    document.getElementById('card-end').classList.remove('hidden');
-    document.getElementById('ov').classList.remove('hidden');
+    if (S.mode !== 'end') return; // the player already left for the menu
+    showCard('card-end');
     audio.playMusic('menu');
   }, 1300);
 }
@@ -628,6 +728,10 @@ function render(time) {
   drawHorizon(time);
   drawCliffs();
   drawSlope();
+  const iceA = evAlpha('ice');
+  if (iceA) { // black ice: the slope gets a cold blue glaze
+    ctx.fillStyle = `rgba(150,210,255,${0.25 * iceA})`; ctx.fillRect(-20, yHor, W + 40, H - yHor + 20);
+  }
   for (const pc of S.pieces) if (pc.kind === 'ice') drawPiece(pc); // ice lies flat on the slope
   drawAim(time);
   drawTutMarks(time);
@@ -642,6 +746,7 @@ function render(time) {
   for (const it of items) it.f();
   if (S.pack) drawBall({ x: 0, z: 0.6, r: S.pack.r, rot: time * 3, packing: true });
   drawPops();
+  drawDark(time);
   drawFlakes(time);
   ctx.restore();
   drawHud(time);
@@ -749,6 +854,7 @@ function predictPath() {
   for (let k = 0; k < 70 && z < L; k++) {
     const dt = 0.05;
     vz = Math.min(BALL.maxV, vz + (BALL.gravity - BALL.drag * vz) * dt); vx *= 1 - 0.15 * dt;
+    if (S.ev && S.ev.type === 'ice' && !air) vz = Math.min(BALL.maxV * EV.iceMaxV, vz + EV.iceAccel * dt);
     x += vx * dt; z += vz * dt;
     if (air) { h += vh * dt; vh -= 9.8 * dt; if (h <= 0 && vh < 0) { h = 0; air = false; land = land || { x, z }; } }
     else for (const pc of S.pieces) {
@@ -903,6 +1009,10 @@ function drawMouseFigure(c, type, x, y, s, t, flash, rot, st) {
     c.beginPath(); c.ellipse(-s * 0.13, -s * 0.02, s * 0.045, s * 0.2, 0.08, 0, 6.283); c.fill();
     c.beginPath(); c.ellipse(s * 0.13, -s * 0.02, s * 0.045, s * 0.2, -0.08, 0, 6.283); c.fill();
   }
+  if (type === 'k') { // skate blades
+    c.strokeStyle = '#dfe7f2'; c.lineWidth = Math.max(1.5, s * 0.035); c.lineCap = 'round';
+    for (const sx of [-0.12, 0.12]) { c.beginPath(); c.moveTo(s * (sx - 0.1), s * 0.02); c.lineTo(s * (sx + 0.09), s * 0.02); c.quadraticCurveTo(s * (sx + 0.13), s * 0.0, s * (sx + 0.11), -s * 0.03); c.stroke(); }
+  }
   // feet
   c.fillStyle = '#e3a3ad';
   c.beginPath(); c.ellipse(-s * 0.12, -s * 0.03 + step, s * 0.08, s * 0.04, 0, 0, 6.283); c.fill();
@@ -924,6 +1034,11 @@ function drawMouseFigure(c, type, x, y, s, t, flash, rot, st) {
   c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
   c.beginPath(); c.moveTo(-s * 0.04, -s * 0.69); c.lineTo(-s * 0.2, -s * 0.72); c.moveTo(s * 0.04, -s * 0.69); c.lineTo(s * 0.2, -s * 0.72); c.stroke();
 
+  if (type === 'k') { // red scarf flapping in the wind
+    c.fillStyle = '#d4263f';
+    c.beginPath(); c.ellipse(0, -s * 0.58, s * 0.2, s * 0.06, 0, 0, 6.283); c.fill();
+    c.beginPath(); c.moveTo(s * 0.12, -s * 0.6); c.lineTo(s * (0.42 + 0.04 * Math.sin(t * 9)), -s * (0.66 + 0.05 * Math.sin(t * 7))); c.lineTo(s * 0.4, -s * 0.54); c.closePath(); c.fill();
+  }
   if (type === 't') { // torch
     c.strokeStyle = '#6b4a2b'; c.lineWidth = Math.max(1.5, s * 0.05);
     c.beginPath(); c.moveTo(s * 0.33, -s * 0.5); c.lineTo(s * 0.36, -s * 0.95); c.stroke();
@@ -1032,10 +1147,40 @@ function drawPops() {
   ctx.globalAlpha = 1;
 }
 function drawFlakes(time) {
-  ctx.fillStyle = '#fff';
-  for (const f of FLAKES) {
-    const y = (f.y * H + time * f.v) % (H + 10), x = (f.x * W + Math.sin(time * 0.8 + f.w) * 14 + W) % W;
-    ctx.globalAlpha = 0.2 + f.s * 0.2; ctx.beginPath(); ctx.arc(x, y, f.s, 0, 6.283); ctx.fill();
+  const heavy = evAlpha('snow'), dust = evAlpha('coal');
+  const layers = heavy > 0 ? 3 : 1;          // snowfall: three layers of flakes, bigger and faster
+  for (let l = 0; l < layers; l++) {
+    const k = l === 0 ? 1 : heavy, big = 1 + 0.6 * heavy * (l > 0 ? 1 : 0);
+    for (const f of FLAKES) {
+      const fy = (f.y + l * 0.37) % 1, fx = (f.x + l * 0.53) % 1;
+      const y = (fy * H + time * f.v * (1 + l * 0.4)) % (H + 10), x = (fx * W + Math.sin(time * 0.8 + f.w + l) * 14 + W) % W;
+      ctx.fillStyle = dust > 0 && (f.w > 3) ? '#2b2a33' : '#fff'; // coal dust mixes black grains into the snow
+      ctx.globalAlpha = (0.2 + f.s * 0.2) * k; ctx.beginPath(); ctx.arc(x, y, f.s * big, 0, 6.283); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// "the moon is gone": everything far away sinks into the dark; mice eyes glow, torches light their surroundings
+function drawDark(time) {
+  const a = evAlpha('dark');
+  if (!a) return;
+  const p0 = P(0, 1.2);
+  const g = ctx.createRadialGradient(p0.x, p0.y, H * 0.06, p0.x, p0.y, Math.max(W, H) * 0.8);
+  g.addColorStop(0, 'rgba(2,4,14,0)'); g.addColorStop(0.3, 'rgba(2,4,14,0.6)'); g.addColorStop(0.6, 'rgba(2,4,14,0.9)'); g.addColorStop(1, 'rgba(2,4,14,0.96)');
+  ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  for (const m of S.mice) {
+    if (m.dead || m.under) continue;
+    const q = P(m.x, m.z), s = q.s * m.d.h * mouseVis();
+    if (m.type === 't') { // the torch pushes the dark back
+      const tg = ctx.createRadialGradient(q.x, q.y - s * 0.6, 1, q.x, q.y - s * 0.6, s * 2.2);
+      tg.addColorStop(0, 'rgba(255,170,80,0.45)'); tg.addColorStop(1, 'rgba(255,170,80,0)');
+      ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(q.x, q.y - s * 0.6, s * 2.2, 0, 6.283); ctx.fill();
+    }
+    const er = Math.max(1.4, s * 0.04), blink = Math.sin(time * 3 + m.phase) > 0.97 ? 0.2 : 1;
+    ctx.fillStyle = '#fff36b'; ctx.shadowColor = '#ffe14d'; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.ellipse(q.x - s * 0.07, q.y - s * 0.78, er, er * blink, 0, 0, 6.283); ctx.ellipse(q.x + s * 0.07, q.y - s * 0.78, er, er * blink, 0, 0, 6.283); ctx.fill();
+    ctx.shadowBlur = 0;
   }
   ctx.globalAlpha = 1;
 }
@@ -1057,6 +1202,10 @@ function drawHud(time) {
   const row2 = W < 620 ? fs * 3.3 : fs * 1.3; // narrow screens: lives + score go under the clock
   pill(0, row2, '🎄'.repeat(S.lives) + '·'.repeat(LIVES - S.lives), fs * (W < 620 ? 0.85 : 1), '#fff', 'left');
   pill(W - fs * 3.5, row2, '★ ' + S.score, fs, '#ffd36b');
+  if (S.ev) { // active event: name + seconds left
+    const name = tr('ev_' + S.ev.type).split('!')[0];
+    pill(W / 2, W < 620 ? fs * 5.3 : fs * 3.3, name + ' · ' + Math.max(0, Math.ceil(S.ev.dur - S.ev.t)) + 's', fs * 0.85, '#bfe9ff');
+  }
   // snow supply
   const bw = Math.min(W * 0.36, 260), bh = fs * 0.7, bx = 14, by = H - bh - 16;
   ctx.fillStyle = 'rgba(9,20,42,0.75)'; roundRect(bx - 6, by - fs * 1.3, bw + 12, bh + fs * 1.3 + 8, 10); ctx.fill();
@@ -1137,12 +1286,20 @@ cv.addEventListener('pointerup', (e) => { aimFrom(e); if (!S.build) launch(); if
 cv.addEventListener('pointercancel', () => { if (S.pack) { S.supply += 1; S.pack = null; } });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !S.pack) S.pointerIn = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('keydown', (e) => { if (e.code === 'KeyM') toggleMute(); });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resumeGame(); else pauseGame(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); }); // phone locked / tab switched
 
 function toggleMute() { audio.setMuted(!audio.isMuted()); document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊'; }
 document.getElementById('mute').onclick = () => { audio.resume(); toggleMute(); };
 document.getElementById('btn-play').onclick = () => { audio.resume(); audio.sfx.click(); startGame(); };
 document.getElementById('btn-again').onclick = () => { audio.sfx.click(); startGame(); };
+document.getElementById('pause').onclick = () => { audio.sfx.click(); pauseGame(); };
+document.getElementById('btn-resume').onclick = () => { audio.sfx.click(); resumeGame(); };
+document.getElementById('btn-menu').onclick = () => { audio.sfx.click(); toMenu(); };
+document.getElementById('btn-menu-end').onclick = () => { audio.sfx.click(); toMenu(); };
 document.querySelectorAll('[data-lang]').forEach((b) => {
   b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('nsn_lang', lang); } catch (e) { /* ignore */ } applyLang(); buildAlmanac(); if (S.tut) document.getElementById('tut-text').textContent = tr('tut_' + S.tut.step); audio.sfx.click(); };
 });
@@ -1177,7 +1334,7 @@ document.getElementById('btn-back').onclick = () => { audio.sfx.click(); documen
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  update(dt);
+  if (!paused) update(dt);
   render(now / 1000);
   requestAnimationFrame(frame);
 }
@@ -1187,4 +1344,4 @@ document.getElementById('mute').textContent = audio.isMuted() ? '🔇' : '🔊';
 requestAnimationFrame(frame);
 
 // test / debug hook
-window.__pov = { setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };
+window.__pov = { startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES };

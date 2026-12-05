@@ -30,6 +30,7 @@
     .stats { display: flex; gap: 10px; justify-content: center; }
     .stats div { background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 6px 16px; display: flex; flex-direction: column; font-size: 12px; }
     .stats b { font-size: 26px; color: var(--gold); }
+    #pause { position: fixed; right: 10px; bottom: 58px; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); border: 1px solid rgba(242, 184, 75, .4); font-size: 16px; z-index: 3; }
     #mute { position: fixed; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); border: 1px solid rgba(242, 184, 75, .4); font-size: 18px; z-index: 3; }
     .ghost { display: block; margin: 6px auto 0; padding: 8px 20px; border-radius: 999px; background: transparent; border: 1px solid rgba(255, 255, 255, .35); font-weight: 700; }
     #mice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; text-align: left; margin: 8px 0; }
@@ -73,6 +74,7 @@
 <body>
   <canvas id="cv"></canvas>
   <button id="mute" aria-label="sound">🔊</button>
+  <button id="pause" class="hidden" aria-label="pause">⏸</button>
   <div id="buildbar" class="hidden">
     <div class="bb-head"><b data-t="buildTitle"></b><span id="bb-time"></span></div>
     <div class="bb-tools">
@@ -106,6 +108,12 @@
       <div class="stats"><div><span data-t="score"></span><b id="end-score">0</b></div><div><span data-t="best"></span><b id="end-best">0</b></div></div>
       <p id="end-detail"></p>
       <button class="big" id="btn-again" data-t="again"></button>
+      <button class="ghost" id="btn-menu-end" data-t="menu"></button>
+    </div>
+    <div class="card hidden" id="card-pause">
+      <h2 data-t="pause"></h2>
+      <button class="big" id="btn-resume" data-t="resume"></button>
+      <button class="ghost" id="btn-menu" data-t="menu"></button>
     </div>
   </div>
   <script type="module" src="pov/pov.js"></script>

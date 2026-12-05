@@ -19,3 +19,5 @@ Do not edit the other person's zone without agreeing in chat first.
 - A: each new hour: soft chime (`audio.sfx.chime`, new in js/audio.js) + clock swells gold.
 - A (agreed in chat, B's zone): coal hint — `how3` text + one-time `coal` banner after the tutorial; banners now shrink/wrap to fit phones.
 - A: mice drawn bigger (×1.35 on phones, ×1.15 desktop), hitbox ×1.15.
+- A (agreed in chat): random night events in `pov/pov.js` (`EVENTS`, `EV`, `updateEvent`, `drawDark`): snowfall, black ice (+ skater mouse `k`), moon gone (darkness), coal dust. Strings `ev_*` added in all 3 languages.
+- A (agreed in chat, B's zone): pause button + Esc/P, auto-pause when the tab is hidden, pause card (resume / main menu), "main menu" on the result card. New ids in `index.html`: `#pause`, `#card-pause`, `#btn-resume`, `#btn-menu`, `#btn-menu-end`.
