@@ -216,6 +216,7 @@ function spawnPack(n) {
 
 // ------------------------------------------------------------------ update
 function update(dt) {
+  if (S.clockFlash > 0) S.clockFlash -= dt * 0.9; // fades during build phases and menus too
   if (S.mode !== 'play') { updateFx(dt); return; }
   for (const [at, dur] of BUILDS) if (S.t >= at && !S.buildsDone.has(at)) { S.buildsDone.add(at); startBuild(dur); }
   if (S.build) { // mice are frozen, the night clock stops; balls already rolling finish their run
@@ -257,6 +258,9 @@ function update(dt) {
   updatePieces(dt);
   updateFx(dt);
 
+  const hour = Math.floor(clockMinutes() / 60);
+  if (S.hour === undefined) S.hour = hour;
+  else if (hour !== S.hour) { S.hour = hour; if (S.t < GAME_TIME) { S.clockFlash = 1; audio.sfx.chime(); } }
   if (S.t >= GAME_TIME && !S.bell) { S.bell = true; audio.sfx.bell(); endGame(true); }
 }
 
@@ -1029,17 +1033,19 @@ function drawFlakes(time) {
   ctx.globalAlpha = 1;
 }
 
+// in-game minutes since 00:00 on the night clock (CLOCK_START:00 -> 24:00 over GAME_TIME)
+function clockMinutes() { return CLOCK_START * 60 + Math.floor(Math.min(S.t, GAME_TIME) / GAME_TIME * (24 - CLOCK_START) * 60); }
 function drawHud(time) {
   if (S.mode === 'title') return;
   const fs = Math.max(14, Math.min(22, H * 0.035));
   ctx.textBaseline = 'middle';
   // night clock, FNAF-style: CLOCK_START:00 -> 00:00 compressed into GAME_TIME real seconds
   const left = Math.max(0, GAME_TIME - S.t);
-  const night = (24 - CLOCK_START) * 60;                       // in-game minutes in the night
-  const tot = CLOCK_START * 60 + Math.floor(Math.min(S.t, GAME_TIME) / GAME_TIME * night);
+  const tot = clockMinutes();
   const hh = Math.floor(tot / 60) % 24, mm = tot % 60;
   const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  pill(W / 2, fs * 1.3, '🕛 ' + clock, fs * 1.1, left < 15 ? '#ffd36b' : '#f6efe0');
+  const fl = Math.max(0, S.clockFlash || 0);                   // a new hour: the clock swells and glows gold
+  pill(W / 2, fs * 1.3 * (1 + 0.25 * fl), '🕛 ' + clock, fs * 1.1 * (1 + 0.35 * fl), left < 15 || fl > 0 ? '#ffd36b' : '#f6efe0');
   // lives (trees) + score
   const row2 = W < 620 ? fs * 3.3 : fs * 1.3; // narrow screens: lives + score go under the clock
   pill(0, row2, '🎄'.repeat(S.lives) + '·'.repeat(LIVES - S.lives), fs * (W < 620 ? 0.85 : 1), '#fff', 'left');

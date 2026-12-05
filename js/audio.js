@@ -187,6 +187,10 @@ const sfx = {
     ['G4', 'C5', 'E5', 'G5', 'C6'].forEach((n, i) => tone(f(n), 0.35, { type: 'square', vol: 0.12, lp: 3000, when: t0 + i * 0.07 }));
     noise(0.5, { filter: 'highpass', freq: 6000, vol: 0.12, when: t0 });
   },
+  chime() { // one soft strike: a new hour of the night
+    if (!ac) return; const t0 = ac.currentTime;
+    tone(f('G4'), 1.2, { vol: 0.16, when: t0 }); tone(f('G4') * 2.76, 0.7, { vol: 0.05, when: t0 });
+  },
   bell() {
     if (!ac) return; const t0 = ac.currentTime;
     for (let i = 0; i < 3; i++) { tone(f('C5'), 1.6, { vol: 0.25, when: t0 + i * 0.6 }); tone(f('C5') * 2.76, 1.0, { vol: 0.08, when: t0 + i * 0.6 }); }
