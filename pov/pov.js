@@ -2,6 +2,8 @@
 // POV from the top of a snowy terricon: pack a snowball, aim, release; it rolls downhill,
 // grows on fresh snow, shrinks on bare coal, and bowls over mice climbing toward the tree.
 // Pseudo-3D: a 2D canvas with a stylised perspective, so every object can be a flat 2D sprite.
+import { createRoadArt, paintRoadPass, paintRoadside } from './road-art.js';
+import { paintAlpineScenery } from './scenery.js';
 import { audio } from '../js/audio.js';
 
 // ------------------------------------------------------------------ tuning
@@ -188,6 +190,9 @@ function applyLang() {
 // ------------------------------------------------------------------ canvas + projection
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, Fx = 1, A = 1, yNear = 0, yFar = 0, yHor = 0, cx = 0;
+const scenery = document.createElement('canvas');
+const SCENERY_PAD = 24;
+let roadArt;
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth; H = window.innerHeight;
@@ -198,6 +203,16 @@ function resize() {
   const depthPx = portrait ? Math.min(H * 0.6, Fx * 9) : Math.min(H * 0.56, Fx * 5);
   yNear = H * 0.97; yFar = yNear - depthPx; yHor = yFar - depthPx * 0.3; cx = W / 2;
   A = depthPx / Math.log(1 + K);
+  paintAlpineScenery(scenery, W, H, DPR, yFar, SCENERY_PAD);
+  if (W && H) {
+    const sceneryCtx = scenery.getContext('2d');
+    paintRoadPass(sceneryCtx, P, HALF, L);
+    paintRoadside(sceneryCtx, P, HALF, L);
+    roadArt = createRoadArt({ project: P, half: HALF, length: L, nx: NX, nz: NZ,
+      width: W, height: H, dpr: DPR, hash });
+  } else {
+    roadArt = null;
+  }
   document.getElementById('portrait-tip').classList.toggle('hidden', W >= H);
 }
 const scaleAt = (u) => (1 / (1 + K * u)) * Fx;          // px per world unit at depth u
@@ -212,8 +227,6 @@ function screenToWorld(px, py) {
 
 // ------------------------------------------------------------------ deterministic decoration
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-const STARS = Array.from({ length: 90 }, (_, i) => ({ x: hash(i, 1), y: hash(i, 2), s: 0.5 + hash(i, 3) * 1.4, p: hash(i, 4) * 6 }));
-const LIGHTS = Array.from({ length: 70 }, (_, i) => ({ x: hash(i, 7), d: hash(i, 8), c: hash(i, 9) > 0.7 ? '#ffb36b' : '#ffe39a', p: hash(i, 10) * 6 }));
 const FLAKES = Array.from({ length: 80 }, (_, i) => ({ x: hash(i, 11), y: hash(i, 12), s: 0.6 + hash(i, 13) * 1.8, v: 14 + hash(i, 14) * 30, w: hash(i, 15) * 6 }));
 
 // ------------------------------------------------------------------ state
@@ -763,10 +776,8 @@ function render(time) {
   ctx.fillStyle = '#1b2440'; ctx.fillRect(0, 0, W, H); // base fill (also covers shake overscan)
   ctx.save();
   if (S.shake > 0) ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake);
-  drawSky(time);
-  drawHorizon(time);
-  drawCliffs();
-  drawSlope();
+  ctx.drawImage(scenery, -SCENERY_PAD, -SCENERY_PAD, W + 2 * SCENERY_PAD, H + 2 * SCENERY_PAD);
+  roadArt?.draw(ctx, S.snow);
   const iceA = evAlpha('ice');
   if (iceA) { // black ice: the slope gets a cold blue glaze
     ctx.fillStyle = `rgba(150,210,255,${0.25 * iceA})`; ctx.fillRect(-20, yHor, W + 40, H - yHor + 20);
@@ -789,96 +800,6 @@ function render(time) {
   drawFlakes(time);
   ctx.restore();
   drawHud(time);
-}
-
-function drawSky(time) {
-  const g = ctx.createLinearGradient(0, 0, 0, yHor);
-  g.addColorStop(0, '#050b1c'); g.addColorStop(1, '#1e3566');
-  ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, yHor + 22);
-  for (const s of STARS) {
-    ctx.globalAlpha = 0.4 + 0.4 * Math.sin(time * 1.5 + s.p);
-    ctx.fillStyle = '#fff'; ctx.fillRect(s.x * W, s.y * yHor * 0.9, s.s, s.s);
-  }
-  ctx.globalAlpha = 1;
-  const mx = W * 0.82, my = yHor * 0.35, mr = Math.max(14, H * 0.045);
-  const mg = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 3.5);
-  mg.addColorStop(0, 'rgba(255,240,200,0.35)'); mg.addColorStop(1, 'rgba(255,240,200,0)');
-  ctx.fillStyle = mg; ctx.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
-  ctx.fillStyle = '#fff4d6'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill();
-}
-
-function drawHorizon(time) {
-  // distant steppe far below the terricon
-  const g = ctx.createLinearGradient(0, yHor, 0, yFar);
-  g.addColorStop(0, '#2b3f6e'); g.addColorStop(1, '#152342');
-  ctx.fillStyle = g; ctx.fillRect(-20, yHor, W + 40, yFar - yHor + 2);
-  // other terricons on the horizon (Karaganda skyline)
-  const hs = (yFar - yHor);
-  ctx.fillStyle = '#1a2747';
-  for (const [px, w, h] of [[0.12, 0.16, 0.55], [0.3, 0.1, 0.35], [0.7, 0.14, 0.5], [0.9, 0.12, 0.3]]) {
-    ctx.beginPath(); ctx.moveTo(W * (px - w), yHor + 2); ctx.lineTo(W * px, yHor - hs * h); ctx.lineTo(W * (px + w), yHor + 2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(230,240,255,0.55)';
-    ctx.beginPath(); ctx.moveTo(W * px - W * w * 0.22, yHor - hs * h * 0.78); ctx.lineTo(W * px, yHor - hs * h); ctx.lineTo(W * px + W * w * 0.22, yHor - hs * h * 0.78); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#1a2747';
-  }
-  // mine headframe silhouette
-  const hx = W * 0.52, hy = yHor;
-  ctx.strokeStyle = '#1a2747'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(hx - 8, hy); ctx.lineTo(hx, hy - hs * 0.45); ctx.lineTo(hx + 8, hy); ctx.stroke();
-  ctx.beginPath(); ctx.arc(hx, hy - hs * 0.45, 4, 0, 6.283); ctx.stroke();
-  // city lights
-  for (const l of LIGHTS) {
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 2 + l.p);
-    ctx.fillStyle = l.c; ctx.fillRect(l.x * W, yHor + 2 + l.d * hs * 0.35, 1.6, 1.6);
-  }
-  ctx.globalAlpha = 1;
-}
-
-function drawCliffs() {
-  // rocky snowy sides of the terricon outside the playable lane
-  for (let j = 0; j < NZ; j++) {
-    const z0 = j * CD, z1 = z0 + CD;
-    const a = P(-HALF, z0), b = P(-HALF, z1), c = P(HALF, z0), d = P(HALF, z1);
-    const shade = 40 + j * 1.2;
-    ctx.fillStyle = `rgb(${shade * 0.9},${shade},${shade * 1.35})`;
-    ctx.beginPath(); ctx.moveTo(-20, a.y + 1); ctx.lineTo(a.x, a.y + 1); ctx.lineTo(b.x, b.y); ctx.lineTo(-20, b.y); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(W + 20, c.y + 1); ctx.lineTo(c.x, c.y + 1); ctx.lineTo(d.x, d.y); ctx.lineTo(W + 20, d.y); ctx.closePath(); ctx.fill();
-  }
-  // snowy rocks along the edges
-  for (let j = 0; j < NZ; j += 2) {
-    for (const side of [-1, 1]) {
-      const p = P(side * (HALF + 0.4 + hash(j, side) * 0.8), j * CD + 0.3);
-      ctx.fillStyle = '#3a4258'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * 0.7, p.s * 0.45, 0, 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(235,242,255,0.85)'; ctx.beginPath(); ctx.ellipse(p.x, p.y - p.s * 0.2, p.s * 0.55, p.s * 0.2, 0, 0, 6.283); ctx.fill();
-    }
-  }
-  // the foot of the terricon: a ridge where the slope drops to the steppe
-  const l = P(-HALF - 6, L), r = P(HALF + 6, L);
-  ctx.strokeStyle = 'rgba(220,232,255,0.5)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(r.x, r.y); ctx.stroke();
-}
-
-function drawSlope() {
-  const nl = P(-HALF * 1.6, 0), nr = P(HALF * 1.6, 0);
-  const pg = ctx.createLinearGradient(0, yNear, 0, H + 20);
-  pg.addColorStop(0, '#dfe8f5'); pg.addColorStop(1, '#b9c8e0');
-  ctx.fillStyle = pg; ctx.beginPath(); ctx.moveTo(nl.x - 40, nl.y); ctx.lineTo(nr.x + 40, nr.y); ctx.lineTo(W + 30, H + 30); ctx.lineTo(-30, H + 30); ctx.closePath(); ctx.fill();
-  for (let j = NZ - 1; j >= 0; j--) {
-    const z0 = j * CD, z1 = z0 + CD;
-    const u = (z0 + z1) / 2 / L;
-    const fog = u * 0.45;
-    for (let i = 0; i < NX; i++) {
-      const x0 = -HALF + i * CW, x1 = x0 + CW;
-      const s = S.snow[j * NX + i];
-      const n = hash(i, j) * 14;
-      // bare = black coal of the terricon, full = fresh snow
-      let r = 36 + (233 - 36) * s + n * s, g = 35 + (241 - 35) * s + n * s, b = 43 + (251 - 43) * s + n * 0.5;
-      r = r * (1 - fog) + 120 * fog; g = g * (1 - fog) + 140 * fog; b = b * (1 - fog) + 190 * fog;
-      ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
-      const a = P(x0, z0), bb = P(x1, z0), c = P(x1, z1), d = P(x0, z1);
-      ctx.beginPath(); ctx.moveTo(a.x - 0.5, a.y + 0.5); ctx.lineTo(bb.x + 0.5, bb.y + 0.5); ctx.lineTo(c.x + 0.5, c.y - 0.5); ctx.lineTo(d.x - 0.5, d.y - 0.5); ctx.closePath(); ctx.fill();
-    }
-  }
 }
 
 // the ball's route (ramps and ice included), and where it lands if it hits a ramp
