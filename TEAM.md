@@ -28,4 +28,5 @@ Do not edit the other person's zone without agreeing in chat first.
 
 - A (agreed in chat): sound pass — menu music on first tap, boss theme while the King lives, own stings for each event / new mouse / build start / fight, longer win fanfare and sad-trombone lose (js/audio.js).
 - A: walls vs mouse size: the narrowest gap allowed between two walls is now one plain mouse's drawn width (`WALL_GAP` ≈ 1.02 world units, from `BODY_W` measured off mouse-art.js at the phone scale). Mice collide with walls by their drawn width, pick a side they actually fit past (`wallDetour`), slide along a wall instead of drifting into it, and wider mice (torch, miner, shield, skier) go around the outer end. A wall placed too close shows ↔.
+- A: tree lives per difficulty: Easy 7, Normal 5, Hard 2 (was 14 / 10 / 7). The Mouse King reaching the tree still costs 3 lives, so on Hard he ends the night. Bot check: skilled play wins Easy every time; Normal and Hard were not won by the bots.
 

@@ -19,9 +19,9 @@ const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midn
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 // difficulty levels: everything else in the game is tuned for 'normal'
 const DIFFS = {
-  easy:   { regen: 1.6, lives: 14, spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15 },
-  normal: { regen: 1.2, lives: 10, spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1 },
-  hard:   { regen: 1.0, lives: 7,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9 },
+  easy:   { regen: 1.6, lives: 7,  spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15 },
+  normal: { regen: 1.2, lives: 5,  spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1 },
+  hard:   { regen: 1.0, lives: 2,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9 },
 };
 let diff = 'normal';
 try { const d = localStorage.getItem('nsn_pov_diff'); if (DIFFS[d]) diff = d; } catch (e) { /* ignore */ }
