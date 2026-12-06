@@ -30,6 +30,12 @@ const LIVES = DIFFS.normal.lives; // kept for reference; a night uses D().lives
 // mice looked tiny on phones: draw them bigger (more on small screens) and grow the hitbox a bit so a hit matches what you see
 const MOUSE_HIT = 1.15;
 const mouseVis = () => (Math.min(W, H) < 500 ? 1.35 : 1.15);
+// Body width of each mouse as mouse-art.js draws it, in units of its height (measured from the drawings),
+// taken at the largest draw scale so a mouse never looks wider than the gap it walks through on any screen.
+const BODY_W = { m: 0.82, t: 1.02, h: 0.80, z: 0.99, s: 0.86, g: 0.72, i: 0.73, j: 0.79, d: 1.04, b: 0.76, k: 0.98, K: 0.9 };
+const VIS_MAX = 1.35;
+const mouseWidth = (m) => (BODY_W[m.type] || 0.85) * m.d.h * VIS_MAX;
+let WALL_GAP = 1; // set below once MICE exists: the narrowest gap allowed between two walls = one plain mouse
 const SUPPLY_MAX = 12, SUPPLY_REGEN = 1.2; // snow per second: empty -> full in 10 s (snowfall doubles it)
 // price of a ball by size: smallest = 1 snow, largest = 6; grows faster than linearly so big balls are a real decision
 const COST_MIN = 1, COST_MAX = 6, COST_CURVE = 1.4;
@@ -57,6 +63,7 @@ const MICE = {
   k: { speed: 3.0, rad: 0.32, h: 0.9, score: 30 },                         // skater: only during black ice, 3x a plain mouse
   K: { speed: 0.55, rad: 0.85, h: 1.8, score: 300 }, // Mouse King
 };
+WALL_GAP = BODY_W.m * MICE.m.h * VIS_MAX + 0.02; // ≈1.02 world units
 // Unlocks and packs are scheduled in combat seconds. Build time is separate.
 const TIERS = [['t', 'h', 'z'], ['s', 'g', 'j'], ['d', 'b']];
 const TIER_PICK = [3, 3, 2];
@@ -613,19 +620,24 @@ function updateMice(dt) {
     m.blocked = false;
     if (!m.under && m.jumpT <= 0) for (const w of S.pieces) {
       if (w.kind !== 'wall') continue;
-      const half = PIECES.wall.w / 2, face = w.z + PIECES.wall.d / 2 + m.d.rad;
-      if (Math.abs(m.x - w.x) > half + m.d.rad * 0.8 || m.z < face - 0.05 || nz >= face) continue;
+      const half = PIECES.wall.w / 2, mw = mouseWidth(m), face = w.z + PIECES.wall.d / 2 + m.d.rad;
+      if (Math.abs(m.x - w.x) >= half + mw / 2 || m.z < face - 0.05 || nz >= face) continue;
       if (m.type === 'K') { w.hp = 0; continue; }                // the King smashes walls
       if (m.pole) { m.pole = false; m.jumpT = 0.7; audio.sfx.slip(); popup(m.x, m.z, 1.4, '⤴', '#ffd36b'); break; } // jumper vaults it
       nz = face; m.blocked = true;
-      let dir = m.x < w.x ? -1 : 1;
-      if (Math.abs(w.x + dir * half) > HALF - 0.5) dir = -dir;   // no room on that side: go the other way
-      m.x += dir * 1.3 * dt;
+      if (m.dirWall !== w) { m.dirWall = w; m.dir = wallDetour(m, w, mw); }
+      if (m.dir) m.x += m.dir * 1.3 * dt;                          // walk to an end the mouse actually fits past
       w.hp -= (m.type === 't' ? 2 : 0.35) * dt;                   // gnawing; torches melt it fast
+      break;
     }
     m.z = nz;
     if (m.d.zig) { m.zt += dt; m.x += Math.cos(m.zt * 1.6) * m.d.zig * dt; }
     else m.x += Math.sin(m.phase * 0.3) * 0.25 * dt;
+    if (!m.under && m.jumpT <= 0) for (const w of S.pieces) { // level with a wall: slide along it, never into it
+      if (w.kind !== 'wall' || Math.abs(m.z - w.z) >= PIECES.wall.d / 2 + m.d.rad - 0.01) continue;
+      const lim = PIECES.wall.w / 2 + mouseWidth(m) / 2, dx = m.x - w.x;
+      if (Math.abs(dx) < lim) m.x = w.x + (dx < 0 ? -lim : lim);
+    }
     m.x = Math.max(-HALF + 0.4, Math.min(HALF - 0.4, m.x));
     if (!m.under && m.jumpT <= 0 && m.type !== 'z' && m.type !== 'k' && m.type !== 'K') for (const pc of S.pieces) { // ice: slip once, slide back
       if (pc.kind !== 'ice' || (m.slips && m.slips.has(pc))) continue;
@@ -729,6 +741,20 @@ function updatePieces(dt) {
   if (S.pieces.some((pc) => pc.gone)) S.pieces = S.pieces.filter((pc) => !pc.gone);
 }
 const pieceRect = (kind, x, z, pad = 0) => { const g = PIECES[kind]; return { x0: x - g.w / 2 - pad, x1: x + g.w / 2 + pad, z0: z - g.d / 2 - pad, z1: z + g.d / 2 + pad }; };
+// which way a mouse blocked by wall w should walk: the nearer end it fits past (other walls and the slope edge
+// count as obstacles), else the far end, else 0 = no way round, stay and gnaw
+function wallDetour(m, w, mw) {
+  const half = PIECES.wall.w / 2, limit = HALF - 0.4;  // mice keep their centre within ±limit
+  const near = m.x < w.x ? -1 : 1;
+  for (const dir of [near, -near]) {
+    const cx = w.x + dir * (half + mw / 2);              // centre position that just clears this end
+    if (Math.abs(cx) > limit) continue;
+    const blocked = S.pieces.some((o) => o !== w && o.kind === 'wall' && Math.abs(o.z - w.z) < PIECES.wall.d + 0.6 &&
+      Math.abs(cx - o.x) < PIECES.wall.w / 2 + mw / 2);
+    if (!blocked) return dir;
+  }
+  return 0;
+}
 function placeProblem(kind, x, z) {
   const g = PIECES[kind];
   if (S.supply < g.cost) return 'cost';
@@ -736,11 +762,19 @@ function placeProblem(kind, x, z) {
   if (z - g.d / 2 < 2 || z + g.d / 2 > L - 2 || Math.abs(x) + g.w / 2 > HALF - 0.2) return 'edge';
   const r = pieceRect(kind, x, z, 0.15);
   for (const pc of S.pieces) { const q = pieceRect(pc.kind, pc.x, pc.z); if (r.x0 < q.x1 && r.x1 > q.x0 && r.z0 < q.z1 && r.z1 > q.z0) return 'overlap'; }
+  if (kind === 'wall') { // walls side by side keep at least one mouse-width apart, so no mouse squeezes through visibly
+    const a = pieceRect('wall', x, z);
+    for (const pc of S.pieces) {
+      if (pc.kind !== 'wall') continue;
+      const q = pieceRect('wall', pc.x, pc.z);
+      if (a.x0 < q.x1 + WALL_GAP - 1e-6 && a.x1 > q.x0 - WALL_GAP + 1e-6 && a.z0 < q.z1 + 0.6 && a.z1 > q.z0 - 0.6) return 'gap';
+    }
+  }
   return '';
 }
 function placePiece(kind, x, z) {
   const why = placeProblem(kind, x, z);
-  if (why) { audio.sfx.deny(); popup(x, z, 0.6, why === 'cost' ? '❄ ' + PIECES[kind].cost : '✕', '#ff8a8a'); return false; }
+  if (why) { audio.sfx.deny(); popup(x, z, 0.6, why === 'cost' ? '❄ ' + PIECES[kind].cost : why === 'gap' ? '↔' : '✕', '#ff8a8a'); return false; }
   S.supply -= PIECES[kind].cost;
   S.pieces.push({ kind, x, z, hp: PIECES[kind].hp, max: PIECES[kind].hp, life: PIECES[kind].life });
   puff(x, z, 0.3, 12, '#ffffff'); audio.sfx.place();
@@ -1502,4 +1536,4 @@ function setDiff(d) {
 }
 document.querySelectorAll('[data-diff]').forEach((b) => { b.onclick = () => { audio.sfx.click(); setDiff(b.dataset.diff); }; });
 setDiff(diff);
-window.__pov = { setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES, startActTest, startKingTest: () => startGame({ bossTest: true }) };
+window.__pov = { WALL_GAP: () => WALL_GAP, mouseWidth, setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES, startActTest, startKingTest: () => startGame({ bossTest: true }) };

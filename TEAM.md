@@ -27,3 +27,5 @@ Do not edit the other person's zone without agreeing in chat first.
 - A (B's zone — please confirm, B): difficulty selector on the start card (`.diff` buttons + `#diff-tip` in index.html, strings `d_*` in STR), best score kept per difficulty (`nsn_pov_best_<diff>`), difficulty shown on the result card.
 
 - A (agreed in chat): sound pass — menu music on first tap, boss theme while the King lives, own stings for each event / new mouse / build start / fight, longer win fanfare and sad-trombone lose (js/audio.js).
+- A: walls vs mouse size: the narrowest gap allowed between two walls is now one plain mouse's drawn width (`WALL_GAP` ≈ 1.02 world units, from `BODY_W` measured off mouse-art.js at the phone scale). Mice collide with walls by their drawn width, pick a side they actually fit past (`wallDetour`), slide along a wall instead of drifting into it, and wider mice (torch, miner, shield, skier) go around the outer end. A wall placed too close shows ↔.
+
