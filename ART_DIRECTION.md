@@ -1,6 +1,6 @@
-# Snow Avalanche art direction
+# Karaganda Nutcracker art direction
 
-Snow Avalanche is a Christmas storybook arcade game set in an Alpine village at night. Build depth with cool mountain ridges, snowy pines, warm cottage windows, and a clear lane through the middle. Use rounded, irregular shapes, soft shading, and selective highlights. Reserve sharp edges for ice fractures, metal fittings, and other details that need them.
+Karaganda Nutcracker is a Christmas storybook arcade game set in an Alpine village at night. Build depth with cool mountain ridges, snowy pines, warm cottage windows, and a clear lane through the middle. Use rounded, irregular shapes, soft shading, and selective highlights. Reserve sharp edges for ice fractures, metal fittings, and other details that need them.
 
 ## Palette and materials
 

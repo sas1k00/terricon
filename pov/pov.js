@@ -1,4 +1,4 @@
-// Snow Avalanche — feel test.
+// Karaganda Nutcracker.
 // POV from the top of a snowy terricon: pack a snowball, aim, release; it rolls downhill,
 // grows on fresh snow, shrinks on bare coal, and bowls over mice climbing toward the tree.
 // Pseudo-3D: a 2D canvas with a stylised perspective, so every object can be a flat 2D sprite.
@@ -131,7 +131,7 @@ const PIECES = {
 
 // ------------------------------------------------------------------ i18n (tiny)
 const STR = {
-  ru: { feel: 'Прототип · проверка ощущений', title: 'Снежная лавина', sub: 'Щелкунчик держит вершину террикона. Мыши лезут к ёлке — продержись до полуночи!',
+  ru: { title: 'Карагандинский Щелкунчик', sub: 'Щелкунчик держит вершину террикона. Мыши лезут к ёлке — продержись до полуночи!',
     how1: 'Зажми — лепи снежок (дольше держишь — больше ком)', how2: 'Веди мышью или пальцем — целься', how3: 'Отпусти — ком катится вниз: растёт на белом снегу, тает на чёрном угле', coal: 'Чёрное — уголь: тут ком тает! Кати по снегу',
     ev_snow: '❄ Снегопад! Снег на склоне и запас снежков восстанавливаются быстрее',
     ev_ice: '⛸ Гололёд! Комы скользят и не растут, мыши бегут быстрее — идут мыши на коньках',
@@ -150,7 +150,7 @@ const STR = {
     tut_go: 'Отлично! Жми «В бой ▶», чтобы начать ночь', tut_hold: 'Зажми палец на склоне — лепи снежок',
     tut_aim: 'Веди к трамплину — красный круг покажет, где упадёт ком. Отпусти!', tut_watch: 'Лавина! Так сбивают даже мышей со щитами.',
     tut_done: 'Готово! Продержись до полуночи. Каждая новая мышь покажет, как её победить.' },
-  en: { feel: 'Prototype · feel test', title: 'Snow Avalanche', sub: 'The Nutcracker holds the top of the terricon. Mice are climbing to the tree — hold until midnight!',
+  en: { title: 'Karaganda Nutcracker', sub: 'The Nutcracker holds the top of the terricon. Mice are climbing to the tree — hold until midnight!',
     how1: 'Hold to pack a snowball (hold longer = bigger)', how2: 'Move the mouse or your finger to aim', how3: 'Release — it rolls downhill: grows on white snow, melts on black coal', coal: 'Black is coal: your ball melts here! Roll on snow',
     ev_snow: '❄ Snowfall! Slope snow and your snowball supply refill faster',
     ev_ice: '⛸ Black ice! Balls slide and don’t grow, mice run faster — skater mice are coming',
@@ -169,7 +169,7 @@ const STR = {
     tut_go: 'Nice! Press Go ▶ to start the night', tut_hold: 'Press and hold on the slope to pack a snowball',
     tut_aim: 'Slide to aim at the ramp — the red ring shows where it lands. Let go!', tut_watch: 'Avalanche! That knocks down even shield mice.',
     tut_done: 'You’re ready! Hold out until midnight. Each new mouse shows how to beat it.' },
-  kk: { feel: 'Прототип · сезімді тексеру', title: 'Қар көшкіні', sub: 'Жаңғақ шағушы террикон басын қорғайды. Тышқандар шыршаға өрмелеп келеді — түн ортасына дейін шыда!',
+  kk: { title: 'Қарағанды Жаңғақ шағушысы', sub: 'Жаңғақ шағушы террикон басын қорғайды. Тышқандар шыршаға өрмелеп келеді — түн ортасына дейін шыда!',
     how1: 'Басып тұр — қар домалағын жаса (ұзақ ұстасаң — үлкен)', how2: 'Тінтуірмен немесе саусақпен бағытта', how3: 'Жібер — домалақ төмен домалайды: ақ қарда үлкейеді, қара көмірде ериді', coal: 'Қара — көмір: мұнда домалақ ериді! Қармен домалат',
     ev_snow: '❄ Қар жауды! Беткейдегі қар мен домалақ қоры тезірек толады',
     ev_ice: '⛸ Көктайғақ! Домалақтар сырғанайды, үлкеймейді, тышқандар жылдамырақ — конькиші тышқандар келеді',
@@ -219,6 +219,17 @@ function applyLang() {
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
   document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
   document.title = tr('title');
+  const tip = document.getElementById('diff-tip');
+  if (tip && typeof diff !== 'undefined') tip.textContent = tr('d_' + diff + '_tip'); // keep the difficulty hint in the current language
+  fitTitle();
+}
+// shrink the start-card title until its longest word fits the sign (long Russian/Kazakh words on laptops)
+function fitTitle() {
+  const h = document.querySelector('h1');
+  if (!h || !h.offsetParent) return;
+  h.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(h).fontSize);
+  while (h.scrollWidth > h.clientWidth + 1 && size > 16) { size -= 1; h.style.fontSize = size + 'px'; }
 }
 
 // ------------------------------------------------------------------ canvas + projection
@@ -1521,7 +1532,7 @@ function frame(now) {
   render(now / 1000);
   requestAnimationFrame(frame);
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { resize(); fitTitle(); });
 resize(); applyLang(); buildAlmanac(); buildToolIcons();
 syncMuteButton();
 requestAnimationFrame(frame);

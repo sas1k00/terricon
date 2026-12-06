@@ -5,12 +5,12 @@ A snow-powered tower defense for the **Terricon Valley Christmas game jam**.
 - **Theme #11** – The Nutcracker and the Mouse King (night toy battle, tactics / tower defense)
 - **Twist #7** – Snow decides everything (build, roll, melt, slide)
 
-**Play:** https://sas1k00.github.io/terricon/ — opens **Snow Avalanche** (the main game). The first prototype, the top-down
+**Play:** https://sas1k00.github.io/terricon/ — opens **Karaganda Nutcracker** (the main game). The first prototype, the top-down
 tower defense, is at https://sas1k00.github.io/terricon/td/. No install; works in any desktop or phone browser (turn the phone sideways).
 
 > Кратко (RU): браузерная tower defense. Снег — единственный ресурс и оружие: катаешь снежный ком по клеткам, отпускаешь — получается снеговик; чем длиннее путь кома, тем сильнее снеговик. Печки на карагандинском угле и мыши-шахтёры топят снеговиков. Три уровня, босс — Мышиный король. Языки: қазақша / русский / English.
 
-## Main game: Snow Avalanche (site root, code in `pov/`)
+## Main game: Karaganda Nutcracker (site root, code in `pov/`)
 
 First-person view from the top of a snowy **terricon**: hold to pack a snowball (longer = bigger), aim with the mouse or finger, release —
 the ball rolls downhill, **grows on fresh snow, shrinks on bare coal**, and bowls over mice climbing to the tree. Survive until the
@@ -53,7 +53,7 @@ Kazakhstan / Karaganda touches: coal stoves and helmeted miner mice, a mine head
 ES modules need an HTTP server (double-clicking `index.html` will not work):
 
 ```bash
-npm start            # = python3 -m http.server 8080   → http://localhost:8080 (Snow Avalanche), /td/ (tower defense)
+npm start            # = python3 -m http.server 8080   → http://localhost:8080 (Karaganda Nutcracker), /td/ (tower defense)
 ```
 
 No build step, no dependencies. Total size is well under 1 MB.
@@ -74,8 +74,8 @@ node tests/sim.mjs 3 24 human     # level 3, 24 runs, "human-paced" bot
 ## Project layout
 
 ```
-index.html          Snow Avalanche page (main game; menus, build bar, tutorial bubble)
-pov/pov.js          Snow Avalanche: everything (projection, physics, mice, build phase, tutorial, rendering)
+index.html          Karaganda Nutcracker page (main game; menus, build bar, tutorial bubble)
+pov/pov.js          Karaganda Nutcracker: everything (projection, physics, mice, build phase, tutorial, rendering)
 pov/index.html      redirect for old /pov/ links
 td/index.html       tower-defense prototype page (start / intro / pause / result)
 css/style.css       tower-defense menu & HUD styling (CSS variables at the top)
