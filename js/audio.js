@@ -1,4 +1,4 @@
-// Audio is synthesised with WebAudio, except the short CC BY recordings in RECORDED (see README credits).
+// Audio is synthesised with WebAudio, except the short licensed recordings in RECORDED (see README credits).
 let ac = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 let muted = false;
 try { muted = localStorage.getItem('nsn_muted') === '1'; } catch (e) { /* ignore */ }
@@ -249,10 +249,11 @@ function schedule() {
     stepN++; nextTime += track.stepDur;
   }
 }
-// Recorded tracks: short CC BY files in assets/music (credited in README). They stream through an <audio> element
+// Recorded tracks: short CC BY / Pixabay-licensed files in assets/music (credited in README). They stream through an <audio> element
 // into the master bus, so mute applies; if the file cannot load, the synth fallback plays instead.
 const RECORDED = {
   story: { src: new URL('../assets/music/jingle-bells-kevin-macleod.mp3', import.meta.url).href, vol: 0.35, fallback: 'jingle' },
+  ice: { src: new URL('../assets/music/fairy-dance-abramovichalex.mp3', import.meta.url).href, vol: 0.15, fallback: 'march' },
 };
 let recEl = null, recGain = null, recStop = 0;
 function playRecorded(name) {

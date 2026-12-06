@@ -372,6 +372,7 @@ function startEvent(type) {
   S.ev = { type, t: 0, dur: EV.dur, coalT: 0, skaters: 0 }; S.evLast = type;
   S.banner = { text: tr('ev_' + type), life: 4, max: 4, color: { snow: '#ffffff', ice: '#9fdcff', dark: '#c9b8ff', coal: '#ffb36b' }[type] };
   audio.sfx.event(type);
+  if (type === 'ice') { S.evMusic = audio.music; audio.playMusic('ice'); } // Fairy Dance on black ice
 }
 function updateEvent(dt) {
   if (S.ev) {
@@ -385,7 +386,9 @@ function updateEvent(dt) {
         eatSnow(x, z, 1.1, 1); puff(x, z, 0.2, 12, '#2b2a33');
       }
     }
-    if (e.t >= e.dur) { S.ev = null; S.evNext = S.t + EV.gapMin + Math.random() * (EV.gapMax - EV.gapMin); }
+    if (e.t >= e.dur) {
+      if (e.type === 'ice' && audio.music === 'ice') audio.playMusic(S.evMusic || 'march'); // back to the night's music
+      S.ev = null; S.evNext = S.t + EV.gapMin + Math.random() * (EV.gapMax - EV.gapMin); }
     return;
   }
   if (S.t < S.evNext || S.tut || S.t > EV.lastStart) return;
