@@ -254,6 +254,7 @@ function schedule() {
 const RECORDED = {
   story: { src: new URL('../assets/music/jingle-bells-kevin-macleod.mp3', import.meta.url).href, vol: 0.35, fallback: 'jingle' },
   ice: { src: new URL('../assets/music/fairy-dance-abramovichalex.mp3', import.meta.url).href, vol: 0.15, fallback: 'march' },
+  victory: { src: new URL('../assets/music/festive-splendor-lilliben.mp3', import.meta.url).href, vol: 0.17, fallback: 'menu', then: 'menu' },
 };
 let recEl = null, recGain = null, recStop = 0;
 function playRecorded(name) {
@@ -265,6 +266,7 @@ function playRecorded(name) {
     }
     clearTimeout(recStop);
     recEl.onerror = () => { if (trackName === name) startSynth(r.fallback); };
+    recEl.onended = () => { if (trackName === name && r.then) playMusic(r.then); }; // a one-shot clip hands over when done
     if (recEl.src !== r.src) recEl.src = r.src;
     recEl.currentTime = 0;
     recGain.gain.cancelScheduledValues(ac.currentTime); recGain.gain.setValueAtTime(r.vol, ac.currentTime);

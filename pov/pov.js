@@ -988,7 +988,7 @@ function endGame(win) {
   for (const id of ['pause', 'crack']) document.getElementById(id).classList.add('hidden');
   if (S.tut) finishTut();
   document.getElementById('buildbar').classList.add('hidden');
-  if (!win) audio.sfx.lose(); else audio.sfx.win();
+  if (!win) audio.sfx.lose(); else audio.stopMusic(); // a win: the midnight bell rings alone, then the orchestra
   let best = 0;
   const bestKey = 'nsn_pov_best_' + S.diff;
   try {
@@ -1003,7 +1003,7 @@ function endGame(win) {
     document.getElementById('end-detail').textContent = tr('d_' + S.diff) + ' · ' + tr('detail', { k: S.kills, c: S.bestCombo });
     if (S.mode !== 'end') return; // the player already left for the menu
     showCard('card-end');
-    audio.playMusic('menu');
+    audio.playMusic(win ? 'victory' : 'menu');
   }, 1300);
 }
 
