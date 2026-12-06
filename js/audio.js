@@ -332,6 +332,29 @@ const sfx = {
     [['G3', 0], ['F#3', 0.42], ['F3', 0.84]].forEach(([n, d]) => tone(f(n), 0.38, { type: 'sawtooth', vol: 0.22, lp: 800, when: t0 + d, attack: 0.04 }));
     for (let i = 0; i < 6; i++) tone(f('E3') * (i % 2 ? 0.985 : 1), 0.22, { type: 'sawtooth', vol: 0.2, lp: 700, when: t0 + 1.26 + i * 0.18, attack: 0.03 }); // wobble
   },
+  firework() { // rocket whistle
+    if (!ac || !gate('firework', 120)) return; const t0 = ac.currentTime;
+    tone(500 + Math.random() * 200, 0.5, { slide: 1500 + Math.random() * 400, vol: 0.05, when: t0 });
+    noise(0.45, { filter: 'highpass', freq: 5000, vol: 0.04, when: t0 });
+  },
+  burst() { // pop + crackle
+    if (!ac || !gate('burst', 90)) return; const t0 = ac.currentTime;
+    noise(0.35, { filter: 'lowpass', freq: 700, vol: 0.5, when: t0 }); tone(90, 0.3, { slide: 45, vol: 0.3, when: t0 });
+    for (let i = 0; i < 7; i++) noise(0.03, { filter: 'highpass', freq: 4000 + Math.random() * 3000, vol: 0.12, when: t0 + 0.18 + i * 0.07 + Math.random() * 0.05 });
+  },
+  crash() { // glass ornaments shattering
+    if (!ac) return; const t0 = ac.currentTime;
+    noise(0.5, { filter: 'highpass', freq: 2500, vol: 0.45, when: t0 });
+    noise(0.25, { filter: 'lowpass', freq: 400, vol: 0.4, when: t0 });
+    for (let i = 0; i < 8; i++) tone(2200 + Math.random() * 2500, 0.18, { vol: 0.06, when: t0 + 0.05 + i * 0.06 + Math.random() * 0.04 });
+  },
+  miceLaugh() { // a chorus of squeaky "hee-hee-hee"
+    if (!ac) return; const t0 = ac.currentTime;
+    for (let v = 0; v < 3; v++) for (let i = 0; i < 5; i++) {
+      const base = 1100 + v * 260 + Math.random() * 80, at = t0 + v * 0.09 + i * 0.13;
+      tone(base, 0.08, { slide: base * 1.35, type: 'triangle', vol: 0.07, when: at });
+    }
+  },
   newMouse() { // a squeaky "who's that?": two quick squeaks and a pluck
     if (!ac) return; const t0 = ac.currentTime;
     tone(1300, 0.09, { slide: 1900, vol: 0.12, when: t0 }); tone(1500, 0.1, { slide: 2200, vol: 0.12, when: t0 + 0.12 });
