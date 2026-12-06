@@ -24,10 +24,12 @@ const GAME_TIME = 210;      // seconds until the midnight bell (jam brief: a ses
 const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midnight bell) over GAME_TIME
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 // difficulty levels: everything else in the game is tuned for 'normal'
+// pace: how fast the night clock and its schedule (unlocks, packs, King, weather, build timers) run against real
+// time. Mice and balls keep their real speed. Easy is a short ~2-minute night, the one shown in demos.
 const DIFFS = {
-  easy:   { regen: 1.6, lives: 7,  spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15, crack: 20 },
-  normal: { regen: 1.2, lives: 5,  spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1, crack: 25 },
-  hard:   { regen: 1.0, lives: 3,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9, crack: 30 },
+  easy:   { regen: 1.6, lives: 7,  spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15, crack: 20, pace: 2 },
+  normal: { regen: 1.2, lives: 5,  spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1, crack: 25, pace: 1 },
+  hard:   { regen: 1.0, lives: 3,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9, crack: 30, pace: 1 },
 };
 let diff = 'normal';
 try { const d = localStorage.getItem('nsn_pov_diff'); if (DIFFS[d]) diff = d; } catch (e) { /* ignore */ }
@@ -410,14 +412,14 @@ function update(dt) {
     if (S.build.left <= 0) endBuild();
     return;
   }
-  S.t += dt;
+  S.t += dt * D().pace; // night seconds: the whole schedule below is written in these
   if (S.crackCd > 0) {
     S.crackCd = Math.max(0, S.crackCd - dt);
     if (S.crackCd === 0 && !S.crackHinted && !S.devRun) { S.crackHinted = true; S.banner = { text: tr('crackReady'), life: 2.8, max: 2.8, color: '#ffd36b' }; audio.sfx.chime(); }
   }
   if (S.crackFx && (S.crackFx.t += dt) > CRACK.fx) S.crackFx = null;
   updateTut(dt);
-  updateEvent(dt);
+  updateEvent(dt * D().pace);
   const ev = S.ev && S.ev.type;
   S.supply = Math.min(SUPPLY_MAX, S.supply + D().regen * (ev === 'snow' ? EV.snowRegen : 1) * dt);
   // snowfall slowly refills the slope (fast in a snowfall, not at all in coal dust)
@@ -842,6 +844,7 @@ function buildTap(x, z) {
   placePiece(S.tool, x, z);
 }
 function startBuild(dur) {
+  dur /= D().pace;
   S.build = { left: dur, max: dur }; S.pack = null; S.supply = SUPPLY_MAX;
   audio.sfx.build();
   document.getElementById('buildbar').classList.remove('hidden');
@@ -1430,7 +1433,7 @@ function drawHud(time) {
     ctx.globalAlpha = 1;
   }
 
-  const tot = clockMinutes(), left = GAME_TIME - S.t;
+  const tot = clockMinutes(), left = (GAME_TIME - S.t) / D().pace; // real seconds to midnight
   const clock = `${String(Math.floor(tot / 60) % 24).padStart(2, '0')}:${String(tot % 60).padStart(2, '0')}`;
   const flash = Math.max(0, S.clockFlash || 0);
   const clockWidth = narrow ? 88 : 108, clockX = (W - clockWidth) / 2;
