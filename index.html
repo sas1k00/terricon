@@ -32,6 +32,15 @@
     .hud-button svg { width: 21px; height: 21px; }
     #pause { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 50px); }
     #mute { bottom: max(10px, env(safe-area-inset-bottom)); }
+    #crack { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 102px); width: 56px; height: 56px; right: max(3px, calc(env(safe-area-inset-right) - 4px)); border-radius: 50%; --p: 1; }
+    #crack svg { width: 30px; height: 30px; }
+    #crack::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+      background: conic-gradient(#ffd080 calc(var(--p) * 1turn), #ffffff22 0);
+      -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%); mask: radial-gradient(circle, transparent 62%, #000 64%); }
+    #crack:disabled { opacity: .78; filter: saturate(.7); }
+    #crack.ready { box-shadow: inset 0 0 0 2px #f4d29b40, 0 3px 0 #3c2c2d, 0 0 0 4px #ffd08055, 0 0 18px #ffd080aa; animation: crackReady 1.1s ease-in-out infinite; }
+    @keyframes crackReady { 50% { box-shadow: inset 0 0 0 2px #f4d29b40, 0 3px 0 #3c2c2d, 0 0 0 7px #ffd08033, 0 0 26px #ffd080cc; } }
+    @media (prefers-reduced-motion: reduce) { #crack.ready { animation: none; } }
     #mute .sound-off, #mute[aria-pressed="true"] .sound-on { display: none; }
     #mute[aria-pressed="true"] { color: #f1a6a0; background: linear-gradient(#3d3048, #201b30); }
     #mute[aria-pressed="true"] .sound-off { display: inline; }
@@ -95,6 +104,7 @@
   <canvas id="cv"></canvas>
   <button id="mute" class="hud-button" aria-label="sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l4-4v14l-4-4H4z" fill="currentColor" stroke="none"/><path class="sound-on" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="sound-off" d="m16 9 5 6m0-6-5 6"/></svg></button>
   <button id="pause" class="hud-button hidden" aria-label="pause"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  <button id="crack" class="hud-button hidden" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c6 0 10 5.5 10 12s-4 12-10 12S6 22.5 6 16 10 4 16 4Z" fill="#b07a4a" stroke="currentColor" stroke-width="1.4"/><path d="M16 5.5v21" stroke="#5a3a26" stroke-width="1.6"/><path d="M11 10c2 1 2 3 0 4m0 4c2 1 2 3 0 4m10-12c-2 1-2 3 0 4m0 4c-2 1-2 3 0 4" stroke="#5a3a26" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg></button>
   <div id="buildbar" class="hidden">
     <div class="bb-head"><b data-t="buildTitle"></b><span id="bb-time"></span></div>
     <div class="bb-tools">
@@ -125,7 +135,7 @@
         <button class="ghost" id="btn-mice" data-t="almanac"></button>
         <button class="ghost" id="btn-story" data-t="storyBtn"></button>
       </div>
-      <ul class="menu-rules"><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li><li data-t="how5"></li></ul>
+      <ul class="menu-rules"><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li><li data-t="how5"></li><li data-t="how6"></li></ul>
       <p id="portrait-tip" class="hidden" data-t="portrait"></p>
     </div>
     <div class="card hidden" id="card-mice">

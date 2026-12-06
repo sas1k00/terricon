@@ -8,10 +8,15 @@ import { drawStoryMouse, drawStoryThimble } from './mouse-art.js';
 import { paintPiece, wallDamageStage } from './piece-art.js';
 import { audio } from '../js/audio.js';
 import { playStory, storySeen } from './cutscene.js';
+import { drawStoryNutcracker } from './story-art.js';
 
 // ------------------------------------------------------------------ tuning
 const L = 26;               // slope length (world units)
 const HALF = 6;             // half width of the playable slope
+// The Nutcracker stands by the tree at the bottom-left of the slope. His "Crack!" sends a shockwave over the
+// last stretch before the tree: plain mice fly, armour pops, everyone else is shoved back and stunned.
+const CRACK = { first: 12, reach: 8, push: 4, stun: 1.2, kingPush: 2, kingStun: 0.8, wave: 0.55, fx: 1.2 };
+const NUT_POS = { x: -HALF + 0.85, z: 2.2 };
 const K = 3.2;              // perspective strength: far scale = 1 / (1 + K)
 const NX = 16, NZ = 40;     // snow grid resolution
 const CW = (HALF * 2) / NX, CD = L / NZ;
@@ -20,9 +25,9 @@ const CLOCK_START = 18;      // the HUD clock runs CLOCK_START:00 -> 00:00 (midn
 const TS = GAME_TIME / 150; // the schedule below was tuned for 150 s; every timing is stretched by TS
 // difficulty levels: everything else in the game is tuned for 'normal'
 const DIFFS = {
-  easy:   { regen: 1.6, lives: 7,  spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15 },
-  normal: { regen: 1.2, lives: 5,  spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1 },
-  hard:   { regen: 1.0, lives: 3,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9 },
+  easy:   { regen: 1.6, lives: 7,  spawn: 1.35, speed: 0.85, kingHp: 3, pack: -1, recovery: 1.15, crack: 20 },
+  normal: { regen: 1.2, lives: 5,  spawn: 1.0,  speed: 1.0,  kingHp: 5, pack: 0, recovery: 1, crack: 25 },
+  hard:   { regen: 1.0, lives: 3,  spawn: 0.8,  speed: 1.12, kingHp: 7, pack: 1, recovery: 0.9, crack: 30 },
 };
 let diff = 'normal';
 try { const d = localStorage.getItem('nsn_pov_diff'); if (DIFFS[d]) diff = d; } catch (e) { /* ignore */ }
@@ -146,7 +151,7 @@ const STR = {
     tip_ramp: 'Ком взлетает и падает лавиной: сбивает всех рядом, даже щиты и напёрстки.',
     tip_ice: 'Ведёт комы прямо и разгоняет их. Мыши скользят назад (кроме лыжников).',
     buildHint: 'Тап по склону — поставить, тап по постройке — убрать. Снег на стройку = меньше снежков.',
-    how5: 'Перед волнами — стройка: стены, трамплины и лёд стоят снега', tutBtn: 'Обучение', skip: 'Пропустить', storyBtn: 'История', storyNext: 'Дальше', storyGo: 'В бой!',
+    how5: 'Перед волнами — стройка: стены, трамплины и лёд стоят снега', tutBtn: 'Обучение', skip: 'Пропустить', storyBtn: 'История', crack: 'Щёлк!', crackReady: 'Щелкунчик готов: «Щёлк!»', how6: 'Щелкунчик у ёлки: «Щёлк!» отбрасывает мышей у вершины (кнопка с орехом, пробел или тап по нему)', storyNext: 'Дальше', storyGo: 'В бой!',
     story1t: 'Сочельник в Караганде', story1: 'После последней смены шахтёры поставили ёлку на вершине старого террикона. Старый шахтёр вырезал из дерева Щелкунчика, чтобы он её охранял.',
     story2t: 'Глубоко в заброшенной шахте', story2: 'Просыпается Мышиный король. Его армия выбирается из шахты — в шахтёрских касках, с факелами и угольной пылью. Им нужны ёлка и подарки.',
     story3t: 'С темнотой игрушки оживают', story3: 'У Щелкунчика нет сабли — только снег. Удержи вершину террикона до полуночного колокола!',
@@ -168,7 +173,7 @@ const STR = {
     tip_ramp: 'Balls fly off it and land like an avalanche: everything nearby falls, shields and thimbles too.',
     tip_ice: 'Guides your balls straight and speeds them up. Mice slip and slide back (not skiers).',
     buildHint: 'Tap the slope to place, tap a piece to remove. Snow you build with is snow you can’t throw.',
-    how5: 'Before each wave you build: walls, ramps and ice cost snow', tutBtn: 'Tutorial', skip: 'Skip', storyBtn: 'Story', storyNext: 'Next', storyGo: 'To battle!',
+    how5: 'Before each wave you build: walls, ramps and ice cost snow', tutBtn: 'Tutorial', skip: 'Skip', storyBtn: 'Story', crack: 'Crack!', crackReady: 'The Nutcracker is ready: Crack!', how6: 'The Nutcracker by the tree: Crack! throws back the mice near the top (nut button, Space or tap him)', storyNext: 'Next', storyGo: 'To battle!',
     story1t: 'Christmas Eve in Karaganda', story1: 'After the last shift, the miners put up a Christmas tree on top of the old terricon. An old miner carved a wooden Nutcracker to guard it.',
     story2t: 'Deep in the abandoned shaft', story2: 'The Mouse King wakes up. His army climbs out of the mine in miner helmets, with torches and coal dust. They want the tree and the gifts.',
     story3t: 'At nightfall the toys come alive', story3: 'The Nutcracker has no sword — only snow. Hold the top of the terricon until the midnight bell!',
@@ -190,7 +195,7 @@ const STR = {
     tip_ramp: 'Домалақ ұшып, көшкіндей құлайды: жанындағының бәрін, қалқан мен оймақты да құлатады.',
     tip_ice: 'Домалақтарды түзу бағыттап, жылдамдатады. Тышқандар тайып, артқа сырғиды (шаңғышылардан басқа).',
     buildHint: 'Беткейді түрт — қою, құрылысты түрт — алып тастау. Құрылысқа кеткен қар — лақтырылмайтын қар.',
-    how5: 'Әр толқын алдында құрылыс: қабырға, трамплин мен мұз қар тұрады', tutBtn: 'Үйрену', skip: 'Өткізу', storyBtn: 'Әңгіме', storyNext: 'Әрі қарай', storyGo: 'Шайқасқа!',
+    how5: 'Әр толқын алдында құрылыс: қабырға, трамплин мен мұз қар тұрады', tutBtn: 'Үйрену', skip: 'Өткізу', storyBtn: 'Әңгіме', crack: 'Сарт!', crackReady: 'Жаңғақ шағушы дайын: «Сарт!»', how6: 'Шырша жанындағы Жаңғақ шағушы: «Сарт!» шыңға жақын тышқандарды кері лақтырады (жаңғақ батырмасы, бос орын немесе оны түрт)', storyNext: 'Әрі қарай', storyGo: 'Шайқасқа!',
     story1t: 'Қарағандыдағы Рождество қарсаңы', story1: 'Соңғы ауысымнан кейін кеншілер ескі террикон басына шырша қойды. Қарт кенші оны күзету үшін ағаштан Жаңғақ шағушы ойып жасады.',
     story2t: 'Тастанды шахтаның тереңінде', story2: 'Тышқандар патшасы оянды. Оның әскері шахтадан кенші дулығаларымен, алаулармен және көмір шаңымен шығып келеді. Оларға шырша мен сыйлықтар керек.',
     story3t: 'Түн түскенде ойыншықтар тіріледі', story3: 'Жаңғақ шағушының қылышы жоқ — тек қар бар. Террикон басын түн ортасындағы қоңырауға дейін ұста!',
@@ -294,7 +299,7 @@ function newState() {
     mode: 'title', diff, t: 0, lives: DIFFS[diff].lives, score: 0, kills: 0, bestCombo: 0,
     supply: SUPPLY_MAX, snow, balls: [], mice: [], flyers: [], parts: [], pops: [],
     pack: null, aim: { x: 0, z: L * 0.6 }, pointerIn: false,
-    spawnT: 2, plan: makePlan(), kingSpawned: false, shake: 0, banner: null, rumbleT: 0, bell: false,
+    spawnT: 2, plan: makePlan(), kingSpawned: false, crackCd: CRACK.first, crackFx: null, crackHinted: false, shake: 0, banner: null, rumbleT: 0, bell: false,
     seen: new Set(), forced: new Set(), intro: null,
     pieces: [], build: null, buildsDone: new Set(), tool: 'wall', ghost: null, wave: 0,
     ev: null, evNext: EV.first, evBag: [], evLast: null,
@@ -406,6 +411,11 @@ function update(dt) {
     return;
   }
   S.t += dt;
+  if (S.crackCd > 0) {
+    S.crackCd = Math.max(0, S.crackCd - dt);
+    if (S.crackCd === 0 && !S.crackHinted && !S.devRun) { S.crackHinted = true; S.banner = { text: tr('crackReady'), life: 2.8, max: 2.8, color: '#ffd36b' }; audio.sfx.chime(); }
+  }
+  if (S.crackFx && (S.crackFx.t += dt) > CRACK.fx) S.crackFx = null;
   updateTut(dt);
   updateEvent(dt);
   const ev = S.ev && S.ev.type;
@@ -579,6 +589,28 @@ function hitMouse(b, m) {
 }
 
 // the mouse goes flying (ball hit or avalanche landing)
+function doCrack() {
+  if (S.mode !== 'play' || paused || S.build || S.crackCd > 0) { if (S.mode === 'play' && !paused) audio.sfx.deny(); return false; }
+  S.crackCd = D().crack; S.crackFx = { t: 0 };
+  const wave = { x: NUT_POS.x, z: 0, vz: 6, r: 0.6, hits: 0 }; // stands in for a ball, so mice knocked together score as one combo
+  for (const m of S.mice.slice()) {
+    if (m.dead || m.under || m.z > CRACK.reach) continue;
+    if (m.type === 'K') { m.push = Math.max(m.push || 0, CRACK.kingPush); m.stun = CRACK.kingStun; m.hit = 0.25; continue; }
+    if (m.type === 'm' || m.type === 'i' || m.type === 'k') { wave.x = m.x + (Math.random() - 0.5) * 0.6; knock(wave, m); continue; } // fly straight up the slope
+    if (m.armor > 0) { // the thimble pops off, as when a ball hits it
+      m.armor = 0;
+      S.flyers.push({ type: 'cap', d: { h: 0.35 }, x: m.x, z: m.z, h: 0.8, vx: (Math.random() - 0.5) * 3, vz: 2, vh: 5, spin: 12, rot: 0, age: 0 });
+    }
+    m.push = Math.max(m.push || 0, CRACK.push); m.stun = CRACK.stun; m.hit = 0.25;
+  }
+  S.bestCombo = Math.max(S.bestCombo, wave.hits);
+  if (wave.hits >= 3) S.banner = { text: tr('combo', { n: wave.hits }), life: 1.3, max: 1.3, color: '#bfe9ff' };
+  for (let i = 0; i < 26; i++) puff(-HALF + Math.random() * HALF * 2, Math.random() * CRACK.reach, 0.1, 1, '#ffffff');
+  popup(NUT_POS.x + 0.6, NUT_POS.z, 1.9, tr('crack'), '#ffd36b');
+  S.shake = Math.max(S.shake, 12); audio.sfx.crack(); audio.sfx.thud(1);
+  return true;
+}
+
 function knock(b, m) {
   m.dead = true;
   b.hits++;
@@ -629,6 +661,7 @@ function updateMice(dt) {
     if (m.hit > 0) m.hit -= dt;
     if (m.imm > 0) m.imm -= dt;
     if (m.push > 0) { const k = Math.min(m.push, 4 * dt); m.z += k; m.push -= k; continue; }
+    if (m.stun > 0) { m.stun -= dt; continue; } // dazed by the Nutcracker's crack
     let sp = m.d.speed * D().speed * (m.enraged ? KING.rageSpeed : 1);
     if (m.under) { // Karaganda miner tunnels under the snow, then pops out
       sp = m.d.digSpeed;
@@ -893,7 +926,7 @@ function pauseGame() {
   if (S.pack) { S.pack = null; S.pointerIn = false; } // a snowball being packed is dropped, not thrown
   document.getElementById('buildbar').classList.add('hidden');
   document.getElementById('tut').classList.add('hidden');
-  document.getElementById('pause').classList.add('hidden');
+  for (const id of ['pause', 'crack']) document.getElementById(id).classList.add('hidden');
   showCard('card-pause');
 }
 function resumeGame() {
@@ -902,21 +935,21 @@ function resumeGame() {
   showCard(null);
   if (S.build) document.getElementById('buildbar').classList.remove('hidden');
   if (S.tut) document.getElementById('tut').classList.remove('hidden');
-  document.getElementById('pause').classList.remove('hidden');
+  for (const id of ['pause', 'crack']) document.getElementById(id).classList.remove('hidden');
 }
 function toMenu() {
   paused = false;
   S = newState(); // mode 'title': the slope idles behind the start card
   document.getElementById('buildbar').classList.add('hidden');
   document.getElementById('tut').classList.add('hidden');
-  document.getElementById('pause').classList.add('hidden');
+  for (const id of ['pause', 'crack']) document.getElementById(id).classList.add('hidden');
   showCard('card-start');
   audio.playMusic('menu');
 }
 function startGame({ bossTest = false, actTest = false } = {}) {
   paused = false;
   S = newState(); S.mode = 'play';
-  document.getElementById('pause').classList.remove('hidden');
+  for (const id of ['pause', 'crack']) document.getElementById(id).classList.remove('hidden');
   S.devRun = bossTest || actTest;
   if (!S.devRun && !tutSeen()) setTut('tool'); else { S.tut = null; document.getElementById('tut').classList.add('hidden'); }
   if (bossTest) {
@@ -946,7 +979,7 @@ function startActTest(act) {
 function endGame(win) {
   if (S.mode !== 'play') return;
   S.mode = 'end'; S.pack = null; S.build = null;
-  document.getElementById('pause').classList.add('hidden');
+  for (const id of ['pause', 'crack']) document.getElementById(id).classList.add('hidden');
   if (S.tut) finishTut();
   document.getElementById('buildbar').classList.add('hidden');
   if (!win) audio.sfx.lose(); else audio.sfx.win();
@@ -980,10 +1013,12 @@ function render(time) {
     ctx.fillStyle = `rgba(150,210,255,${0.25 * iceA})`; ctx.fillRect(-20, yHor, W + 40, H - yHor + 20);
   }
   for (const pc of S.pieces) if (pc.kind === 'ice') drawPiece(pc, false, time); // ice lies flat on the slope
+  if (S.crackFx) drawCrackWave(S.crackFx.t);
   drawAim(time);
   drawTutMarks(time);
   const items = [];
   for (const m of S.mice) items.push({ z: m.z, f: () => drawMouse(m, time) });
+  items.push({ z: NUT_POS.z, f: () => drawNutcracker(time) });
   for (const f of S.flyers) items.push({ z: f.z, f: () => drawFlyer(f, time) });
   for (const b of S.balls) items.push({ z: b.z, f: () => drawBall(b) });
   for (const pc of S.pieces) if (pc.kind !== 'ice') items.push({ z: pc.z + PIECES[pc.kind].d / 2, f: () => drawPiece(pc) });
@@ -1090,6 +1125,44 @@ function drawBall(b) {
   ctx.globalAlpha = 1;
 }
 
+// the golden shockwave rolls up the slope from the tree line, wide as the lane
+function drawCrackWave(t) {
+  const prog = Math.min(1, t / CRACK.wave), z = 0.3 + prog * CRACK.reach, a = Math.max(0, 1 - t / CRACK.fx);
+  const pts = []; for (let i = 0; i <= 16; i++) pts.push(P(-HALF + (i / 16) * HALF * 2, z, 0.05));
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [w, col] of [[0.9, `rgba(255,200,110,${0.22 * a})`], [0.35, `rgba(255,224,150,${0.75 * a})`], [0.12, `rgba(255,247,220,${a})`]]) {
+    ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, pts[8].s * w); ctx.stroke();
+  }
+  ctx.restore();
+}
+function nutcrackerBox() { const p = P(NUT_POS.x, NUT_POS.z), s = p.s * 0.95 * mouseVis(); return { p, s }; }
+function drawNutcracker(time) {
+  const { p, s } = nutcrackerBox();
+  const ready = S.mode === 'play' && !S.build && S.crackCd <= 0, fx = S.crackFx ? S.crackFx.t : 9;
+  ctx.fillStyle = 'rgba(10,15,40,0.3)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, s * 0.32, s * 0.08, 0, 0, 6.283); ctx.fill();
+  if (ready) { // a soft gold ring at his feet: the crack is charged
+    const k = 0.5 + 0.5 * Math.sin(time * 5);
+    ctx.strokeStyle = `rgba(255,211,107,${0.45 + 0.4 * k})`; ctx.lineWidth = Math.max(1.5, s * 0.03);
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, s * (0.38 + 0.05 * k), s * (0.1 + 0.015 * k), 0, 0, 6.283); ctx.stroke();
+  }
+  ctx.save(); ctx.translate(p.x, p.y);
+  if (fx < 0.35) { const k = Math.sin((fx / 0.35) * Math.PI); ctx.scale(1 + 0.12 * k, 1 - 0.08 * k); } // squash and stretch as he bites
+  drawStoryNutcracker(ctx, s, time, { alive: ready || fx < CRACK.fx });
+  if (fx < 0.6) { // the walnut splits at his jaw and its halves tumble away
+    const k = fx / 0.6, nx = 0, ny = -s * 0.94, r = s * 0.045;
+    ctx.globalAlpha = 1 - k;
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.translate(nx + side * k * s * 0.25, ny + k * k * s * 0.5); ctx.rotate(side * k * 3);
+      ctx.fillStyle = '#9a6a42'; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 1.15, 0, side < 0 ? Math.PI / 2 : -Math.PI / 2, side < 0 ? Math.PI * 1.5 : Math.PI / 2); ctx.fill();
+      ctx.strokeStyle = '#5a3a26'; ctx.lineWidth = Math.max(1, r * 0.25); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 function drawMouse(m, time) {
   const p = P(m.x, m.z);
   const fadeIn = Math.min(1, (L + 0.5 - m.z) / 1.2);
@@ -1119,6 +1192,14 @@ function drawMouse(m, time) {
   }
   ctx.fillStyle = 'rgba(10,15,40,0.3)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, s * 0.32, s * 0.08, 0, 0, 6.283); ctx.fill();
   drawMouseFigure(ctx, m.type, q.x, q.y, s, time + m.phase, m.hit > 0, 0, m);
+  if (m.stun > 0) { // dazed: three small stars circle over the head
+    for (let i = 0; i < 3; i++) {
+      const a = time * 5 + i * 2.094, sx = q.x + Math.cos(a) * s * 0.28, sy = q.y - s * (1.12 + 0.06 * Math.sin(a));
+      ctx.fillStyle = '#ffd36b'; ctx.beginPath();
+      for (let j = 0; j < 10; j++) { const b = j * Math.PI / 5 - Math.PI / 2, r = (j % 2 ? 0.035 : 0.08) * s; ctx.lineTo(sx + Math.cos(b) * r, sy + Math.sin(b) * r); }
+      ctx.closePath(); ctx.fill();
+    }
+  }
   if (m.buffed) { // music notes over drum-boosted mice
     ctx.fillStyle = '#ffd36b'; ctx.font = `700 ${Math.max(10, s * 0.35)}px system-ui, sans-serif`; ctx.textAlign = 'center';
     ctx.fillText('♪', q.x + s * 0.3, q.y - s * (1.05 + 0.08 * Math.sin(time * 8 + m.phase)));
@@ -1471,6 +1552,8 @@ cv.addEventListener('pointerdown', (e) => {
   try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   aimFrom(e);
   if (S.build) { buildTap(S.aim.x, S.aim.z); return; }
+  { const { p, s } = nutcrackerBox(); // tapping the Nutcracker himself cracks
+    if (e.clientX > p.x - s * 0.4 && e.clientX < p.x + s * 0.4 && e.clientY > p.y - s * 1.5 && e.clientY < p.y + s * 0.1) { doCrack(); return; } }
   S.pointerIn = true; startPack();
 });
 cv.addEventListener('pointermove', (e) => {
@@ -1483,6 +1566,7 @@ cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !S
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'Space' && S.mode === 'play' && !paused) { e.preventDefault(); doCrack(); }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resumeGame(); else pauseGame(); }
 });
 // browsers allow sound only after the first tap/click/key: start the menu tune on that first gesture
@@ -1494,6 +1578,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function syncMuteButton() { document.getElementById('mute').setAttribute('aria-pressed', String(audio.isMuted())); }
 function toggleMute() { audio.setMuted(!audio.isMuted()); syncMuteButton(); }
 document.getElementById('mute').onclick = () => { audio.resume(); toggleMute(); };
+document.getElementById('crack').onclick = () => { audio.resume(); doCrack(); };
 const bossPreview = new URLSearchParams(window.location.search).get('boss') === '1';
 document.getElementById('btn-play').onclick = () => {
   audio.resume(); audio.sfx.click();
@@ -1545,10 +1630,23 @@ document.getElementById('btn-back').onclick = () => { audio.sfx.click(); documen
 
 // ------------------------------------------------------------------ loop
 let last = performance.now();
+let crackUi = '';
+function updateCrackButton() { // cooldown ring, ready glow and disabled state, written only when they change
+  const b = document.getElementById('crack');
+  const live = S.mode === 'play' && !paused && !S.build, p = S.crackCd > 0 ? 1 - S.crackCd / D().crack : 1;
+  const key = `${live}|${p.toFixed(2)}|${lang}`;
+  if (key === crackUi) return;
+  crackUi = key;
+  b.style.setProperty('--p', p.toFixed(3));
+  b.classList.toggle('ready', live && S.crackCd <= 0);
+  b.disabled = !live || S.crackCd > 0;
+  b.setAttribute('aria-label', tr('crack'));
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!paused) update(dt);
   render(now / 1000);
+  updateCrackButton();
   requestAnimationFrame(frame);
 }
 window.addEventListener('resize', () => { resize(); fitTitle(); });
@@ -1566,4 +1664,4 @@ function setDiff(d) {
 }
 document.querySelectorAll('[data-diff]').forEach((b) => { b.onclick = () => { audio.sfx.click(); setDiff(b.dataset.diff); }; });
 setDiff(diff);
-window.__pov = { WALL_GAP: () => WALL_GAP, mouseWidth, setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES, startActTest, startKingTest: () => startGame({ bossTest: true }) };
+window.__pov = { doCrack, NUT_POS, CRACK, spawnMouse, WALL_GAP: () => WALL_GAP, mouseWidth, setDiff, get diff() { return diff; }, makePlan, startEvent, pauseGame, resumeGame, toMenu, get paused() { return paused; }, setTut, finishTut, get S() { return S; }, update, startGame, P, screenToWorld, startPack, launch, placePiece, endBuild, PIECES, startActTest, startKingTest: () => startGame({ bossTest: true }) };
