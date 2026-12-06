@@ -225,6 +225,7 @@ function applyLang() {
 }
 // shrink the start-card title until its longest word fits the sign (long Russian/Kazakh words on laptops)
 function fitTitle() {
+  if (typeof document.querySelector !== 'function' || typeof getComputedStyle !== 'function') return; // headless tests
   const h = document.querySelector('h1');
   if (!h || !h.offsetParent) return;
   h.style.fontSize = '';
