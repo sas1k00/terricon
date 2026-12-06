@@ -10,13 +10,28 @@ function f(name) {
   return 440 * Math.pow(2, (12 * (parseInt(m[3], 10) + 1) + n - 69) / 12);
 }
 
+// a synthetic hall: stereo noise with an exponential tail, convolved with the music
+function hallImpulse(seconds, decay) {
+  const len = Math.floor(ac.sampleRate * seconds), buf = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+  }
+  return buf;
+}
+
 function init() {
   if (ac) return;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ac = new AC();
   master = ac.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ac.destination);
-  musicBus = ac.createGain(); musicBus.gain.value = 0.32; musicBus.connect(master);
+  musicBus = ac.createGain(); musicBus.gain.value = 0.22;
+  // music goes through a gentle lowpass (no fizz) and a small hall reverb (no dry chip sound)
+  const soften = ac.createBiquadFilter(); soften.type = 'lowpass'; soften.frequency.value = 6500; soften.Q.value = 0.5;
+  const room = ac.createConvolver(); room.buffer = hallImpulse(2.4, 3.2);
+  const wet = ac.createGain(); wet.gain.value = 0.32;
+  musicBus.connect(soften); soften.connect(master); soften.connect(room); room.connect(wet); wet.connect(master);
   sfxBus = ac.createGain(); sfxBus.gain.value = 0.75; sfxBus.connect(master);
   noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const d = noiseBuf.getChannelData(0);
@@ -89,19 +104,84 @@ const KUY = [
   'F4 . G4 F4 . D4 F4 D4 C4 . D4 . . . . .',
 ].join(' ').split(' ');
 
-function pluck(freq, when, bus, vol = 0.45) {
-  tone(freq, 0.38, { type: 'triangle', vol, when, bus, lp: 2600 });
-  tone(freq * 2, 0.18, { type: 'sine', vol: vol * 0.25, when, bus });
+// ---- soft instruments: layered, filtered voices with real envelopes and a room reverb instead of raw chip waves
+// voice: oscillator layers [type, freq ratio, detune cents, level] -> lowpass (optionally swept) -> attack/decay/sustain/release
+function voice(freq, dur, o = {}) {
+  if (!ac) return;
+  const t0 = o.when != null ? o.when : ac.currentTime;
+  const a = o.attack != null ? o.attack : 0.02, rel = o.release != null ? o.release : 0.25;
+  const vol = o.vol != null ? o.vol : 0.3, sus = o.sustain != null ? o.sustain : 0.6;
+  const end = t0 + Math.max(dur, a + 0.02);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + a);
+  g.gain.setTargetAtTime(Math.max(0.0001, vol * sus), t0 + a, o.decay != null ? o.decay : 0.15);
+  g.gain.setTargetAtTime(0.0001, end, rel / 4);
+  const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = o.q != null ? o.q : 0.7;
+  const lp = o.lp || 4000;
+  if (o.sweep) { // [from, peak, settle, time]: a filter "bloom" makes plucks and brass speak instead of buzz
+    const [from, peak, settle, time] = o.sweep;
+    fl.frequency.setValueAtTime(from, t0);
+    fl.frequency.exponentialRampToValueAtTime(peak, t0 + Math.max(0.005, a));
+    fl.frequency.exponentialRampToValueAtTime(settle, t0 + Math.max(0.01, a) + time);
+  } else fl.frequency.setValueAtTime(lp, t0);
+  fl.connect(g); g.connect(o.bus || musicBus);
+  for (const [type, ratio, cents, level] of o.layers || [['sine', 1, 0, 1]]) {
+    const osc = ac.createOscillator(), lg = ac.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq * ratio, t0); osc.detune.value = cents;
+    if (o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.slide * ratio), t0 + dur);
+    lg.gain.value = level; osc.connect(lg); lg.connect(fl);
+    osc.start(t0); osc.stop(end + rel + 0.05);
+  }
 }
+const inst = {
+  // celesta / music box: sine partials, the upper ones fade first (the Nutcracker's own sound)
+  bell(freq, when, vol = 0.3, len = 1.2) {
+    tone(freq, len, { type: 'sine', vol, when, bus: musicBus, attack: 0.004 });
+    tone(freq * 2, len * 0.45, { type: 'sine', vol: vol * 0.32, when, bus: musicBus, attack: 0.004 });
+    tone(freq * 3, len * 0.22, { type: 'sine', vol: vol * 0.12, when, bus: musicBus, attack: 0.003 });
+    tone(freq * 4.16, len * 0.12, { type: 'sine', vol: vol * 0.05, when, bus: musicBus, attack: 0.003 }); // a touch of glockenspiel
+  },
+  // string section: two detuned saws, darkened, soft bow attack
+  strings(freq, dur, when, vol = 0.18, attack = 0.05) {
+    voice(freq, dur, { when, vol, attack, sustain: 0.8, release: 0.35, lp: Math.min(3200, freq * 4),
+      layers: [['sawtooth', 1, -7, 0.5], ['sawtooth', 1, 7, 0.5], ['sine', 1, 0, 0.6]] });
+  },
+  // dombra: a plucked string with a quick filter fall, not a beep
+  dombra(freq, when, vol = 0.3) {
+    voice(freq, 0.12, { when, vol, attack: 0.003, sustain: 0.25, decay: 0.07, release: 0.3, q: 1.2,
+      sweep: [freq * 2, Math.min(5200, freq * 9), freq * 1.6, 0.22],
+      layers: [['sawtooth', 1, 0, 0.6], ['triangle', 1, 4, 0.6], ['sine', 2, 0, 0.12]] });
+  },
+  // round bass: a sine for weight plus a soft second harmonic so phone speakers still hear the note
+  bass(freq, dur, when, vol = 0.3) {
+    voice(freq, dur, { when, vol, attack: 0.008, sustain: 0.45, decay: 0.12, release: 0.12, lp: 900,
+      layers: [['sine', 1, 0, 1], ['triangle', 2, 0, 0.45]] });
+  },
+  // brass: detuned saws with a filter that opens on the attack
+  brass(freq, dur, when, vol = 0.2) {
+    voice(freq, dur, { when, vol, attack: 0.03, sustain: 0.7, decay: 0.12, release: 0.18, q: 0.9,
+      sweep: [freq * 1.5, Math.min(4200, freq * 7), Math.min(2600, freq * 3.5), 0.18],
+      layers: [['sawtooth', 1, -5, 0.5], ['sawtooth', 1, 5, 0.5]] });
+  },
+  timpani(freq, when, vol = 0.35) {
+    tone(freq, 0.7, { type: 'sine', vol, when, bus: musicBus, slide: freq * 0.85, attack: 0.004 });
+    tone(freq * 1.5, 0.25, { type: 'sine', vol: vol * 0.25, when, bus: musicBus, attack: 0.004 });
+    noise(0.12, { filter: 'lowpass', freq: 500, vol: vol * 0.4, when, bus: musicBus });
+  },
+  sleigh(when, vol = 0.04) { noise(0.06, { filter: 'highpass', freq: 8000, vol, when, bus: musicBus }); },
+};
+
+const MARCH_BASS = ['C3', 'C3', 'F2', 'C3', 'C3', 'G2', 'C3']; // one root per 8-step bar of MARCH
 
 const TRACKS = {
   menu: {
     stepDur: 0.115,
     play(step, when) {
       const n = KUY[step % KUY.length];
-      if (n !== '.') pluck(f(n), when, musicBus);
-      if (step % 16 === 0) tone(f('D3'), 16 * 0.115, { type: 'sine', vol: 0.16, when, bus: musicBus, attack: 0.4 });
-      if (step % 4 === 0) tone(f('D2'), 0.2, { type: 'sine', vol: 0.3, when, bus: musicBus });
+      if (n !== '.') inst.dombra(f(n), when);
+      if (step % 16 === 0) inst.strings(f('D3'), 16 * 0.115, when, 0.07, 0.4); // a soft drone under the gallop
+      if (step % 4 === 0) inst.bass(f('D2'), 0.25, when, 0.26);
     },
   },
   jingle: {
@@ -110,26 +190,33 @@ const TRACKS = {
       const s = step % 64;
       const m = jingleMel[s];
       if (m) {
-        tone(m[0], m[1] * dur * 0.92, { type: 'triangle', vol: 0.5, when, bus: musicBus });
-        tone(m[0] * 2, m[1] * dur * 0.5, { type: 'sine', vol: 0.12, when, bus: musicBus });
+        inst.bell(m[0] * 2, when, 0.2, m[1] * dur * 2);
+        inst.strings(m[0], m[1] * dur * 0.95, when, 0.12, 0.03);
       }
-      if (s % 4 === 0) tone(f(JINGLE_BASS[Math.floor(s / 8)]), 0.38, { type: 'triangle', vol: 0.45, when, bus: musicBus });
-      noise(0.04, { filter: 'highpass', freq: 7000, vol: 0.05, when, bus: musicBus });
+      if (s % 4 === 0) inst.bass(f(JINGLE_BASS[Math.floor(s / 8)]), 0.4, when, 0.3);
+      if (s % 2 === 0) inst.sleigh(when);
     },
   },
   jingle2: { // same tune, faster, with a drone for a gritty "coal district" feel
     stepDur: 0.165,
     play(step, when, dur) {
       TRACKS.jingle.play(step, when, dur);
-      if (step % 8 === 0) tone(f('A1'), 8 * dur, { type: 'sine', vol: 0.12, when, bus: musicBus, attack: 0.3 });
+      if (step % 8 === 0) inst.strings(f('A2'), 8 * dur, when, 0.06, 0.3);
     },
   },
   march: {
     stepDur: 0.18,
     play(step, when, dur) {
-      const m = marchMel[step % MARCH_LEN];
-      if (m) tone(m[0], m[1] * dur * 0.92, { type: 'triangle', vol: 0.5, when, bus: musicBus });
-      if (step % 8 === 0) tone(f('C3'), 0.4, { type: 'triangle', vol: 0.4, when, bus: musicBus });
+      const s = step % MARCH_LEN;
+      const m = marchMel[s];
+      if (m) {
+        inst.strings(m[0], m[1] * dur * 0.85, when, 0.15, 0.025);
+        inst.bell(m[0], when, 0.16, m[1] * dur * 2.2);
+      }
+      const root = f(MARCH_BASS[Math.floor(s / 8) % MARCH_BASS.length]);
+      if (s % 4 === 0) inst.bass(root, 0.32, when, 0.3);
+      if (s % 8 === 0) inst.timpani(root / 2, when, 0.22);
+      if (s % 4 === 2) inst.sleigh(when, 0.03);
     },
   },
   boss: {
@@ -137,18 +224,19 @@ const TRACKS = {
     play(step, when, dur) {
       const roots = ['A2', 'C3', 'G2', 'E2'];
       const s = step % 32;
-      const root = roots[Math.floor(s / 8)];
-      tone(f(root), 0.16, { type: 'sawtooth', vol: 0.28, when, bus: musicBus, lp: 700 });
-      // the bass alone sits below what laptop/phone speakers can play: double it an octave up
-      tone(f(root) * 2, 0.14, { type: 'sawtooth', vol: 0.2, when, bus: musicBus, lp: 1400 });
+      const root = f(roots[Math.floor(s / 8)]);
+      // driving eighths: a low pulse and the same note an octave up so small speakers carry it
+      inst.bass(root, 0.14, when, 0.16);
+      inst.strings(root * 2, 0.11, when, 0.11, 0.01);
       if (s % 8 === 0) {
-        tone(f(root) * 4, 0.5, { type: 'square', vol: 0.14, when, bus: musicBus, lp: 1800 });
-        tone(f(root) * 5, 0.5, { type: 'square', vol: 0.1, when, bus: musicBus, lp: 1800 });
+        inst.brass(root * 4, 0.5, when, 0.12);
+        inst.brass(root * 6, 0.5, when, 0.08);
+        inst.timpani(root, when, 0.3);
       }
+      if (s % 8 === 4) inst.timpani(root, when, 0.18);
       // the Mouse King's riff, one note per beat over Am / C / G / E
-      if (s % 4 === 0) tone(f(BOSS_RIFF[s / 4]), 3.6 * dur, { type: 'square', vol: 0.16, when, bus: musicBus, lp: 2400 });
-      if (s % 4 === 2) noise(0.05, { filter: 'highpass', freq: 5000, vol: 0.08, when, bus: musicBus });
-      if (s % 8 === 4) noise(0.12, { filter: 'lowpass', freq: 300, vol: 0.3, when, bus: musicBus });
+      if (s % 4 === 0) inst.brass(f(BOSS_RIFF[s / 4]), 3.2 * dur, when, 0.2);
+      if (s % 4 === 2) inst.sleigh(when, 0.05);
     },
   },
 };
