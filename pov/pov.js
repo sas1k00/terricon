@@ -403,7 +403,7 @@ const evAlpha = (type) => { const e = S.ev; if (!e || e.type !== type) return 0;
 // ------------------------------------------------------------------ update
 function update(dt) {
   if (S.clockFlash > 0) S.clockFlash -= dt * 0.9; // fades during build phases and menus too
-  if (S.mode !== 'play') { updateFx(dt); return; }
+  if (S.mode !== 'play') { if (S.mode === 'end') updateEnding(dt); updateFx(dt); return; }
   for (const [at, dur] of BUILDS) if (S.t >= at && !S.buildsDone.has(at)) { S.buildsDone.add(at); startBuild(dur); }
   if (S.build) { // mice are frozen, the night clock stops; balls already rolling finish their run
     if (!(S.tut && BUILD_STEPS.includes(S.tut.step))) S.build.left -= dt; // the timer waits while the tutorial talks
@@ -986,13 +986,14 @@ function endGame(win) {
   if (S.tut) finishTut();
   document.getElementById('buildbar').classList.add('hidden');
   if (!win) audio.sfx.lose(); else audio.sfx.win();
+  startEnding(win);
   let best = 0;
   const bestKey = 'nsn_pov_best_' + S.diff;
   try {
     best = Math.max(S.score, +(localStorage.getItem(bestKey) || 0));
     if (!S.devRun) localStorage.setItem(bestKey, best);
   } catch (e) { best = S.score; }
-  setTimeout(() => {
+  S.endFx.show = () => {
     document.getElementById('card-end').setAttribute('data-result', win ? 'win' : 'loss');
     document.getElementById('end-title').textContent = tr(win ? 'win' : 'lose');
     document.getElementById('end-score').textContent = S.score;
@@ -1001,7 +1002,81 @@ function endGame(win) {
     if (S.mode !== 'end') return; // the player already left for the menu
     showCard('card-end');
     audio.playMusic('menu');
-  }, 1300);
+  };
+}
+
+// ------------------------------------------------------------------ ending animations
+// Win: the midnight blast sweeps every mouse off the slope, fireworks over the terricon, the Nutcracker dances a jig.
+// Loss: ornaments shatter, the Nutcracker topples, the mice jump for joy, a red dusk closes in.
+// The result card follows when the animation is over, or at once on a tap.
+const ENDING = { win: 3.6, loss: 3.0 };
+function startEnding(win) {
+  S.endFx = { win, t: 0, rockets: [], sparks: [], nextRocket: 0.25, shown: false, laughed: false, show: null };
+  S.intro = null; S.ev = null; // no "new mouse" card, event pill or darkness over the ending
+  S.banner = { text: tr(win ? 'win' : 'lose'), life: ENDING[win ? 'win' : 'loss'], max: ENDING[win ? 'win' : 'loss'], color: win ? '#ffd36b' : '#ff8a8a' };
+  if (win) {
+    for (const m of S.mice) {
+      if (m.dead) continue;
+      S.flyers.push({ type: m.type, d: m.d, x: m.x, z: m.z, h: 0, vx: (Math.random() - 0.5) * 5, vz: 3 + Math.random() * 4, vh: 5 + Math.random() * 4,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8), rot: 0, age: 0 });
+      puff(m.x, m.z, 0.4, 8, '#ffffff');
+    }
+    S.mice = []; S.shake = 10;
+  } else {
+    S.shake = 16; audio.sfx.crash();
+  }
+}
+function showResult() { if (S.endFx && !S.endFx.shown) { S.endFx.shown = true; if (S.endFx.show) S.endFx.show(); } }
+function updateEnding(dt) {
+  const e = S.endFx;
+  if (!e) return;
+  e.t += dt;
+  if (e.win) {
+    e.nextRocket -= dt;
+    if (e.nextRocket <= 0 && e.t < ENDING.win - 0.6) {
+      e.nextRocket = 0.3 + Math.random() * 0.25;
+      for (let k = 0; k < 2; k++) { // a pair at a time, one on each side of the banner
+        // apex between 5 % and 22 % of the screen height (above the banner), whatever the horizon height
+        const y0 = Math.max(H * 0.35, yHor + 10), apex = H * (0.05 + Math.random() * 0.17), g = H * 0.9, vy = -Math.sqrt(2 * g * (y0 - apex));
+        e.rockets.push({ x: W * (k ? 0.55 + Math.random() * 0.35 : 0.1 + Math.random() * 0.35), y: y0, vy, life: -vy / g + k * 0.12,
+          color: ['#ffd36b', '#ff5a6e', '#7cf0a0', '#ffffff', '#9fdcff'][Math.floor(Math.random() * 5)] });
+      }
+      audio.sfx.firework();
+    }
+    for (const r of e.rockets) {
+      r.y += r.vy * dt; r.vy += H * 0.9 * dt; r.life -= dt;
+      if (r.life <= 0) {
+        const n = 40, sp = H * (0.3 + Math.random() * 0.15);
+        for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + Math.random() * 0.2, v = sp * (0.6 + Math.random() * 0.4);
+          e.sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1 + Math.random() * 0.4, max: 1.4, color: Math.random() < 0.25 ? '#ffffff' : r.color }); }
+        audio.sfx.burst();
+      }
+    }
+    e.rockets = e.rockets.filter((r) => r.life > 0);
+    for (const q of e.sparks) { q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 1 - 1.6 * dt; q.vy = q.vy * (1 - 1.6 * dt) + H * 0.25 * dt; q.life -= dt; }
+    e.sparks = e.sparks.filter((q) => q.life > 0);
+  } else if (!e.laughed && e.t > 0.6) { e.laughed = true; audio.sfx.miceLaugh(); }
+  if (e.t >= ENDING[e.win ? 'win' : 'loss']) showResult();
+}
+function drawEnding(time) {
+  const e = S.endFx;
+  if (!e) return;
+  if (e.win) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const r of e.rockets) { ctx.fillStyle = r.color; ctx.beginPath(); ctx.arc(r.x, r.y, 2.5, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 0.4; ctx.fillRect(r.x - 1, r.y, 2, 18); ctx.globalAlpha = 1; }
+    const sr = Math.max(2, H * 0.007);
+    for (const q of e.sparks) { const a = Math.max(0, q.life / q.max); ctx.fillStyle = q.color;
+      ctx.globalAlpha = a * 0.25; ctx.beginPath(); ctx.arc(q.x, q.y, sr * 3, 0, 6.283); ctx.fill(); // glow
+      ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(q.x, q.y, sr, 0, 6.283); ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  } else { // red dusk closing in from the edges
+    const k = Math.min(1, e.t / 1.2);
+    ctx.fillStyle = `rgba(90,0,15,${0.28 * k})`; ctx.fillRect(-20, -20, W + 40, H + 40); // the whole night turns red
+    const g = ctx.createRadialGradient(W / 2, H * 0.6, Math.min(W, H) * (0.55 - 0.3 * k), W / 2, H * 0.6, Math.max(W, H) * 0.75);
+    g.addColorStop(0, 'rgba(40,0,8,0)'); g.addColorStop(1, `rgba(25,0,6,${0.9 * k})`);
+    ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
 }
 
 // ------------------------------------------------------------------ rendering
@@ -1033,6 +1108,7 @@ function render(time) {
   drawPops();
   drawDark(time);
   drawFlakes(time);
+  drawEnding(time);
   ctx.restore();
   drawHud(time);
 }
@@ -1151,7 +1227,16 @@ function drawNutcracker(time) {
   }
   ctx.save(); ctx.translate(p.x, p.y);
   if (fx < 0.35) { const k = Math.sin((fx / 0.35) * Math.PI); ctx.scale(1 + 0.12 * k, 1 - 0.08 * k); } // squash and stretch as he bites
-  drawStoryNutcracker(ctx, s, time, { alive: ready || fx < CRACK.fx });
+  const end = S.mode === 'end' && S.endFx;
+  if (end && end.win) { // a jig: hop on every beat, sway and shuffle side to side
+    const t = end.t, beat = Math.abs(Math.sin(t * 7));
+    ctx.translate(Math.sin(t * 3.5) * s * 0.14, -beat * s * 0.16); ctx.rotate(Math.sin(t * 7) * 0.16);
+    ctx.scale(1 + 0.06 * (1 - beat), 1 - 0.06 * (1 - beat));
+  } else if (end) { // knocked over: falls backwards with a small bounce
+    const k = Math.min(1, end.t / 0.6), bounce = k < 1 ? 0 : Math.sin(Math.min(1, (end.t - 0.6) / 0.3) * Math.PI) * 0.12;
+    ctx.rotate(-(k * k) * 1.4 + bounce);
+  }
+  drawStoryNutcracker(ctx, s, time, { alive: ready || fx < CRACK.fx || !!(end && end.win) });
   if (fx < 0.6) { // the walnut splits at his jaw and its halves tumble away
     const k = fx / 0.6, nx = 0, ny = -s * 0.94, r = s * 0.045;
     ctx.globalAlpha = 1 - k;
@@ -1181,7 +1266,8 @@ function drawMouse(m, time) {
     ctx.globalAlpha = 1;
     return;
   }
-  const jump = m.jumpT > 0 ? Math.sin((1 - m.jumpT / 0.7) * Math.PI) * 1.6 : 0;
+  let jump = m.jumpT > 0 ? Math.sin((1 - m.jumpT / 0.7) * Math.PI) * 1.6 : 0;
+  if (S.mode === 'end' && S.endFx && !S.endFx.win) jump += Math.abs(Math.sin(S.endFx.t * 9 + m.phase)) * 0.45; // victory hops
   const q = P(m.x, m.z, jump), s = q.s * m.d.h * mouseVis();
   if (m.type === 't') { // torch glow on the snow
     const gl = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.s * 1.4);
@@ -1552,6 +1638,7 @@ function roundRect(x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath
 function aimFrom(e) { const w = screenToWorld(e.clientX, e.clientY); S.aim.x = w.x; S.aim.z = w.z; }
 cv.addEventListener('pointerdown', (e) => {
   e.preventDefault(); audio.resume();
+  if (S.mode === 'end') { showResult(); return; } // skip the ending animation
   try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   aimFrom(e);
   if (S.build) { buildTap(S.aim.x, S.aim.z); return; }
