@@ -69,7 +69,18 @@ const JINGLE = [
 const JINGLE_BASS = ['C2', 'C2', 'C2', 'C2', 'F2', 'C2', 'G2', 'G2'];
 const jingleMel = [];
 { let s = 0; for (const [n, l] of JINGLE) { jingleMel[s] = [f(n), l]; s += l; } }
-
+const MARCH = [
+  ['C5', 2], ['E5', 2], ['G5', 2], ['E5', 2],
+  ['C5', 2], ['E5', 2], ['G5', 4],
+  ['F5', 2], ['A5', 2], ['C6', 2], ['A5', 2],
+  ['F5', 2], ['A5', 2], ['G5', 4],
+  ['E5', 2], ['G5', 2], ['C6', 2], ['G5', 2],
+  ['D5', 2], ['G5', 2], ['B4', 2], ['D5', 2],
+  ['C5', 8],
+];
+const MARCH_LEN = MARCH.reduce((total, [, len]) => total + len, 0);
+const marchMel = [];
+{ let s = 0; for (const [n, l] of MARCH) { marchMel[s] = [f(n), l]; s += l; } }
 const KUY = [
   'D4 . D4 F4 . D4 F4 G4 A4 . A4 G4 . F4 D4 .',
   'D4 . D4 F4 . D4 F4 G4 A4 . C5 A4 . G4 F4 .',
@@ -110,6 +121,14 @@ const TRACKS = {
     play(step, when, dur) {
       TRACKS.jingle.play(step, when, dur);
       if (step % 8 === 0) tone(f('A1'), 8 * dur, { type: 'sine', vol: 0.12, when, bus: musicBus, attack: 0.3 });
+    },
+  },
+    march: {
+    stepDur: 0.18,
+    play(step, when, dur) {
+      const m = marchMel[step % MARCH_LEN];
+      if (m) tone(m[0], m[1] * dur * 0.92, { type: 'triangle', vol: 0.5, when, bus: musicBus });
+      if (step % 8 === 0) tone(f('C3'), 0.4, { type: 'triangle', vol: 0.4, when, bus: musicBus });
     },
   },
   boss: {
