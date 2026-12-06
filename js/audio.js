@@ -81,6 +81,7 @@ const MARCH = [
 const MARCH_LEN = MARCH.reduce((total, [, len]) => total + len, 0);
 const marchMel = [];
 { let s = 0; for (const [n, l] of MARCH) { marchMel[s] = [f(n), l]; s += l; } }
+const BOSS_RIFF = ['A4', 'E5', 'G5', 'E5', 'D5', 'B4', 'G#4', 'B4'];
 const KUY = [
   'D4 . D4 F4 . D4 F4 G4 A4 . A4 G4 . F4 D4 .',
   'D4 . D4 F4 . D4 F4 G4 A4 . C5 A4 . G4 F4 .',
@@ -123,7 +124,7 @@ const TRACKS = {
       if (step % 8 === 0) tone(f('A1'), 8 * dur, { type: 'sine', vol: 0.12, when, bus: musicBus, attack: 0.3 });
     },
   },
-    march: {
+  march: {
     stepDur: 0.18,
     play(step, when, dur) {
       const m = marchMel[step % MARCH_LEN];
@@ -133,15 +134,19 @@ const TRACKS = {
   },
   boss: {
     stepDur: 0.15,
-    play(step, when) {
+    play(step, when, dur) {
       const roots = ['A2', 'C3', 'G2', 'E2'];
       const s = step % 32;
       const root = roots[Math.floor(s / 8)];
       tone(f(root), 0.16, { type: 'sawtooth', vol: 0.28, when, bus: musicBus, lp: 700 });
+      // the bass alone sits below what laptop/phone speakers can play: double it an octave up
+      tone(f(root) * 2, 0.14, { type: 'sawtooth', vol: 0.2, when, bus: musicBus, lp: 1400 });
       if (s % 8 === 0) {
-        tone(f(root) * 4, 0.5, { type: 'square', vol: 0.07, when, bus: musicBus, lp: 1500 });
-        tone(f(root) * 5, 0.5, { type: 'square', vol: 0.05, when, bus: musicBus, lp: 1500 });
+        tone(f(root) * 4, 0.5, { type: 'square', vol: 0.14, when, bus: musicBus, lp: 1800 });
+        tone(f(root) * 5, 0.5, { type: 'square', vol: 0.1, when, bus: musicBus, lp: 1800 });
       }
+      // the Mouse King's riff, one note per beat over Am / C / G / E
+      if (s % 4 === 0) tone(f(BOSS_RIFF[s / 4]), 3.6 * dur, { type: 'square', vol: 0.16, when, bus: musicBus, lp: 2400 });
       if (s % 4 === 2) noise(0.05, { filter: 'highpass', freq: 5000, vol: 0.08, when, bus: musicBus });
       if (s % 8 === 4) noise(0.12, { filter: 'lowpass', freq: 300, vol: 0.3, when, bus: musicBus });
     },
