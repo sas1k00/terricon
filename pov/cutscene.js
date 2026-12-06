@@ -244,7 +244,7 @@ export function playStory({ tr, audio, onDone }) {
   el('story-skip').onclick = () => { audio.sfx.click(); finish(); };
   window.addEventListener('resize', layout); window.addEventListener('keydown', onKey);
   layout();
-  audio.resume(); audio.playMusic('menu');
+  audio.resume(); audio.playMusic('story'); // Jingle Bells (Kevin MacLeod, CC BY) under the story
   showPanel(0);
   raf = requestAnimationFrame(frame);
   return { skip: finish };

@@ -1,4 +1,4 @@
-// All audio is synthesised with WebAudio: zero asset files, zero licensing issues.
+// Audio is synthesised with WebAudio, except the short CC BY recordings in RECORDED (see README credits).
 let ac = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 let muted = false;
 try { muted = localStorage.getItem('nsn_muted') === '1'; } catch (e) { /* ignore */ }
@@ -249,13 +249,46 @@ function schedule() {
     stepN++; nextTime += track.stepDur;
   }
 }
+// Recorded tracks: short CC BY files in assets/music (credited in README). They stream through an <audio> element
+// into the master bus, so mute applies; if the file cannot load, the synth fallback plays instead.
+const RECORDED = {
+  story: { src: new URL('../assets/music/jingle-bells-kevin-macleod.mp3', import.meta.url).href, vol: 0.35, fallback: 'jingle' },
+};
+let recEl = null, recGain = null, recStop = 0;
+function playRecorded(name) {
+  const r = RECORDED[name];
+  try {
+    if (!recEl) {
+      recEl = new Audio(); recEl.preload = 'auto';
+      recGain = ac.createGain(); ac.createMediaElementSource(recEl).connect(recGain); recGain.connect(master);
+    }
+    clearTimeout(recStop);
+    recEl.onerror = () => { if (trackName === name) startSynth(r.fallback); };
+    if (recEl.src !== r.src) recEl.src = r.src;
+    recEl.currentTime = 0;
+    recGain.gain.cancelScheduledValues(ac.currentTime); recGain.gain.setValueAtTime(r.vol, ac.currentTime);
+    const p = recEl.play();
+    if (p && p.catch) p.catch(() => { if (trackName === name) startSynth(r.fallback); });
+  } catch (e) { startSynth(r.fallback); }
+}
+function stopRecorded() {
+  if (!recEl || recEl.paused) return;
+  recGain.gain.setTargetAtTime(0.0001, ac.currentTime, 0.12); // a quick fade, not a cut
+  clearTimeout(recStop);
+  recStop = setTimeout(() => recEl.pause(), 600);
+}
+function startSynth(name) {
+  if (timer) clearInterval(timer);
+  track = TRACKS[name]; stepN = 0; nextTime = ac.currentTime + 0.12;
+  timer = setInterval(schedule, 80);
+}
 function playMusic(name) {
   if (!ac || trackName === name) return;
   stopMusic();
-  trackName = name; track = TRACKS[name]; stepN = 0; nextTime = ac.currentTime + 0.12;
-  timer = setInterval(schedule, 80);
+  trackName = name;
+  if (RECORDED[name]) playRecorded(name); else startSynth(name);
 }
-function stopMusic() { if (timer) clearInterval(timer); timer = null; track = null; trackName = null; }
+function stopMusic() { if (timer) clearInterval(timer); timer = null; track = null; trackName = null; stopRecorded(); }
 
 // ---------------------------------------------------------------- sfx
 const last = {};
@@ -359,5 +392,6 @@ export const audio = {
     if (master) master.gain.value = m ? 0 : 0.9;
   },
   playMusic, stopMusic, sfx,
+  get music() { return trackName; }, // the track playing now, or null
   get ready() { return !!ac; },
 };

@@ -108,5 +108,6 @@ tests/sim.mjs       headless balance + sanity tests
 
 - **Code:** written during the hackathon by the team, plain JavaScript, no libraries.
 - **Graphics:** all drawn in code (Canvas 2D vector shapes). *(Update here if the team adds sprites to `assets/`.)*
-- **Sound & music:** 100 % synthesised at runtime with the WebAudio API – no audio files. The tune in levels 1–2 is the public-domain melody *Jingle Bells* (J. Pierpont, 1857). Menu and boss themes are original.
+- **Sound & music:** synthesised at runtime with the WebAudio API, except one recording. The tune in levels 1–2 is the public-domain melody *Jingle Bells* (J. Pierpont, 1857). Menu and boss themes are original.
+- **Story music:** "Jingle Bells" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Trimmed to 45 s, faded out and converted to mono (`assets/music/jingle-bells-kevin-macleod.mp3`).
 - **Fonts:** system fonts only.

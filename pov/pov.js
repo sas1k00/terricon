@@ -1573,7 +1573,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resumeGame(); else pauseGame(); }
 });
 // browsers allow sound only after the first tap/click/key: start the menu tune on that first gesture
-const wakeAudio = () => { audio.resume(); if (S.mode === 'title') audio.playMusic('menu'); };
+const wakeAudio = () => { audio.resume(); if (S.mode === 'title' && !audio.music) audio.playMusic('menu'); }; // never cut the story's song
 window.addEventListener('pointerdown', wakeAudio, true);
 window.addEventListener('keydown', wakeAudio, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); }); // phone locked / tab switched
@@ -1590,7 +1590,7 @@ document.getElementById('btn-play').onclick = () => {
 };
 document.getElementById('btn-story').onclick = () => {
   audio.resume(); audio.sfx.click(); showCard(null);
-  playStory({ tr, audio, onDone: () => { showCard('card-start'); fitTitle(); } });
+  playStory({ tr, audio, onDone: () => { showCard('card-start'); fitTitle(); audio.playMusic('menu'); } });
 };
 document.getElementById('btn-again').onclick = () => { audio.sfx.click(); startGame({ bossTest: bossPreview }); };
 document.getElementById('pause').onclick = () => { audio.sfx.click(); pauseGame(); };
