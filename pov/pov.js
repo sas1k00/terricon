@@ -628,7 +628,7 @@ function knock(b, m) {
   b.vz *= 0.96;
   S.shake = Math.max(S.shake, 2 + b.r * 4);
   audio.sfx.kill(); audio.sfx.hit();
-  if (m.type === 'K') { S.banner = { text: '👑 +' + pts, life: 2, max: 2, color: '#ffd36b' }; audio.sfx.strike(); audio.playMusic('jingle2'); }
+  if (m.type === 'K') { S.banner = { text: '👑 +' + pts, life: 2, max: 2, color: '#ffd36b' }; audio.sfx.strike(); audio.playMusic('march'); }
 }
 
 // a ball landing after a ramp: everything in the splash falls, shields and thimbles too
@@ -711,7 +711,7 @@ function updateMice(dt) {
     if (m.z < 0.5) {
       m.dead = true;
       S.lives = Math.max(0, S.lives - (m.type === 'K' ? 3 : 1));
-      if (m.type === 'K' && S.mode === 'play') audio.playMusic('jingle2'); // the King got through: his theme ends too
+      if (m.type === 'K' && S.mode === 'play') audio.playMusic('march'); // the King got through: his theme ends too
       S.shake = Math.max(S.shake, 14);
       audio.sfx.leak();
       if (S.lives <= 0) endGame(false);
@@ -960,7 +960,7 @@ function startGame({ bossTest = false, actTest = false } = {}) {
     spawnMouse('K', 0, L - 4);
   }
   showCard(null);
-  audio.resume(); audio.playMusic(bossTest ? 'boss' : 'jingle2');
+  audio.resume(); audio.playMusic(bossTest ? 'boss' : 'march');
 }
 function startActTest(act) {
   if (!Number.isInteger(act) || act < 1 || act > BUILDS.length) return false;
