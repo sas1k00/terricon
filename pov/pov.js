@@ -7,6 +7,7 @@ import { paintAlpineScenery } from './scenery.js';
 import { drawStoryMouse, drawStoryThimble } from './mouse-art.js';
 import { paintPiece, wallDamageStage } from './piece-art.js';
 import { audio } from '../js/audio.js';
+import { playStory, storySeen } from './cutscene.js';
 
 // ------------------------------------------------------------------ tuning
 const L = 26;               // slope length (world units)
@@ -145,7 +146,10 @@ const STR = {
     tip_ramp: 'Ком взлетает и падает лавиной: сбивает всех рядом, даже щиты и напёрстки.',
     tip_ice: 'Ведёт комы прямо и разгоняет их. Мыши скользят назад (кроме лыжников).',
     buildHint: 'Тап по склону — поставить, тап по постройке — убрать. Снег на стройку = меньше снежков.',
-    how5: 'Перед волнами — стройка: стены, трамплины и лёд стоят снега', tutBtn: 'Обучение', skip: 'Пропустить',
+    how5: 'Перед волнами — стройка: стены, трамплины и лёд стоят снега', tutBtn: 'Обучение', skip: 'Пропустить', storyBtn: 'История', storyNext: 'Дальше', storyGo: 'В бой!',
+    story1t: 'Сочельник в Караганде', story1: 'После последней смены шахтёры поставили ёлку на вершине старого террикона. Старый шахтёр вырезал из дерева Щелкунчика, чтобы он её охранял.',
+    story2t: 'Глубоко в заброшенной шахте', story2: 'Просыпается Мышиный король. Его армия выбирается из шахты — в шахтёрских касках, с факелами и угольной пылью. Им нужны ёлка и подарки.',
+    story3t: 'С темнотой игрушки оживают', story3: 'У Щелкунчика нет сабли — только снег. Удержи вершину террикона до полуночного колокола!',
     tut_tool: 'Обучение: выбери «Трамплин» на панели сверху', tut_place: 'Тапни светящееся место на склоне — поставь трамплин',
     tut_go: 'Отлично! Жми «В бой ▶», чтобы начать ночь', tut_hold: 'Зажми палец на склоне — лепи снежок',
     tut_aim: 'Веди к трамплину — красный круг покажет, где упадёт ком. Отпусти!', tut_watch: 'Лавина! Так сбивают даже мышей со щитами.',
@@ -164,7 +168,10 @@ const STR = {
     tip_ramp: 'Balls fly off it and land like an avalanche: everything nearby falls, shields and thimbles too.',
     tip_ice: 'Guides your balls straight and speeds them up. Mice slip and slide back (not skiers).',
     buildHint: 'Tap the slope to place, tap a piece to remove. Snow you build with is snow you can’t throw.',
-    how5: 'Before each wave you build: walls, ramps and ice cost snow', tutBtn: 'Tutorial', skip: 'Skip',
+    how5: 'Before each wave you build: walls, ramps and ice cost snow', tutBtn: 'Tutorial', skip: 'Skip', storyBtn: 'Story', storyNext: 'Next', storyGo: 'To battle!',
+    story1t: 'Christmas Eve in Karaganda', story1: 'After the last shift, the miners put up a Christmas tree on top of the old terricon. An old miner carved a wooden Nutcracker to guard it.',
+    story2t: 'Deep in the abandoned shaft', story2: 'The Mouse King wakes up. His army climbs out of the mine in miner helmets, with torches and coal dust. They want the tree and the gifts.',
+    story3t: 'At nightfall the toys come alive', story3: 'The Nutcracker has no sword — only snow. Hold the top of the terricon until the midnight bell!',
     tut_tool: 'Tutorial: pick the Ramp in the bar at the top', tut_place: 'Tap the glowing spot on the slope to place the ramp',
     tut_go: 'Nice! Press Go ▶ to start the night', tut_hold: 'Press and hold on the slope to pack a snowball',
     tut_aim: 'Slide to aim at the ramp — the red ring shows where it lands. Let go!', tut_watch: 'Avalanche! That knocks down even shield mice.',
@@ -183,7 +190,10 @@ const STR = {
     tip_ramp: 'Домалақ ұшып, көшкіндей құлайды: жанындағының бәрін, қалқан мен оймақты да құлатады.',
     tip_ice: 'Домалақтарды түзу бағыттап, жылдамдатады. Тышқандар тайып, артқа сырғиды (шаңғышылардан басқа).',
     buildHint: 'Беткейді түрт — қою, құрылысты түрт — алып тастау. Құрылысқа кеткен қар — лақтырылмайтын қар.',
-    how5: 'Әр толқын алдында құрылыс: қабырға, трамплин мен мұз қар тұрады', tutBtn: 'Үйрену', skip: 'Өткізу',
+    how5: 'Әр толқын алдында құрылыс: қабырға, трамплин мен мұз қар тұрады', tutBtn: 'Үйрену', skip: 'Өткізу', storyBtn: 'Әңгіме', storyNext: 'Әрі қарай', storyGo: 'Шайқасқа!',
+    story1t: 'Қарағандыдағы Рождество қарсаңы', story1: 'Соңғы ауысымнан кейін кеншілер ескі террикон басына шырша қойды. Қарт кенші оны күзету үшін ағаштан Жаңғақ шағушы ойып жасады.',
+    story2t: 'Тастанды шахтаның тереңінде', story2: 'Тышқандар патшасы оянды. Оның әскері шахтадан кенші дулығаларымен, алаулармен және көмір шаңымен шығып келеді. Оларға шырша мен сыйлықтар керек.',
+    story3t: 'Түн түскенде ойыншықтар тіріледі', story3: 'Жаңғақ шағушының қылышы жоқ — тек қар бар. Террикон басын түн ортасындағы қоңырауға дейін ұста!',
     tut_tool: 'Үйрену: жоғарғы панельден «Трамплинді» таңда', tut_place: 'Беткейдегі жарқыраған жерді түрт — трамплинді қой',
     tut_go: 'Тамаша! Түнді бастау үшін «Шайқас ▶» бас', tut_hold: 'Беткейді басып тұр — қар домалағын жаса',
     tut_aim: 'Трамплинге бағытта — қызыл шеңбер қайда түсетінін көрсетеді. Жібер!', tut_watch: 'Көшкін! Осылай қалқанды тышқандарды да құлатады.',
@@ -1485,7 +1495,15 @@ function syncMuteButton() { document.getElementById('mute').setAttribute('aria-p
 function toggleMute() { audio.setMuted(!audio.isMuted()); syncMuteButton(); }
 document.getElementById('mute').onclick = () => { audio.resume(); toggleMute(); };
 const bossPreview = new URLSearchParams(window.location.search).get('boss') === '1';
-document.getElementById('btn-play').onclick = () => { audio.resume(); audio.sfx.click(); startGame({ bossTest: bossPreview }); };
+document.getElementById('btn-play').onclick = () => {
+  audio.resume(); audio.sfx.click();
+  const go = () => startGame({ bossTest: bossPreview });
+  if (bossPreview || storySeen()) go(); else { showCard(null); playStory({ tr, audio, onDone: go }); } // the story opens the first night
+};
+document.getElementById('btn-story').onclick = () => {
+  audio.resume(); audio.sfx.click(); showCard(null);
+  playStory({ tr, audio, onDone: () => { showCard('card-start'); fitTitle(); } });
+};
 document.getElementById('btn-again').onclick = () => { audio.sfx.click(); startGame({ bossTest: bossPreview }); };
 document.getElementById('pause').onclick = () => { audio.sfx.click(); pauseGame(); };
 document.getElementById('btn-resume').onclick = () => { audio.sfx.click(); resumeGame(); };

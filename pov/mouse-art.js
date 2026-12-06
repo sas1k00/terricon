@@ -444,3 +444,6 @@ export function drawStoryMouse(c, type, s, t, state) {
   c.restore();
   c.restore();
 }
+
+// Shared with story-art.js so new story figures use exactly the same drawing primitives.
+export { path, paint, line, ellipse, shade, turn };

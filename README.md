@@ -22,7 +22,7 @@ the snow), drummer (speeds up mice nearby), and the Mouse King.
 snow walls (mice go around or gnaw through, bunching up for combos), ramps (your ball hops and lands as an avalanche that knocks down
 everything in the splash, shields included; the aim line shows the landing ring) and ice strips (rails that steer and speed up balls;
 mice slip and slide back).
-Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. The first game on a device starts with a guided 20-second tutorial (replay it from the start screen).
+Pseudo-3D on a 2D canvas, so every object can be a flat 2D sprite. The first game on a device opens with a short three-panel story (miners, the terricon, the Mouse King's army in the old shaft, the Nutcracker waking up; skippable, replay with the Story button), then a guided 20-second tutorial (replay it from the start screen).
 
 ## How to play the tower defense prototype (`/td/`)
 

@@ -123,6 +123,7 @@
         <button class="big" id="btn-play" data-t="play"></button>
         <button class="ghost" id="btn-tut" data-t="tutBtn"></button>
         <button class="ghost" id="btn-mice" data-t="almanac"></button>
+        <button class="ghost" id="btn-story" data-t="storyBtn"></button>
       </div>
       <ul class="menu-rules"><li data-t="how1"></li><li data-t="how2"></li><li data-t="how3"></li><li data-t="how4"></li><li data-t="how5"></li></ul>
       <p id="portrait-tip" class="hidden" data-t="portrait"></p>
@@ -143,6 +144,15 @@
       <div class="menu-mark result-mark"><svg viewBox="0 0 44 44" aria-hidden="true" fill="none" stroke="currentColor"><path d="M22 3 39 12v12q-2 11-17 17Q7 35 5 24V12Z" fill="#4d3543"/><path d="M18 15v14m8-14v14" stroke-width="3" stroke-linecap="round"/></svg></div>
       <h2 data-t="pause"></h2>
       <div class="menu-actions"><button class="big" id="btn-resume" data-t="resume"></button><button class="ghost" id="btn-menu" data-t="menu"></button></div>
+    </div>
+  </div>
+  <div id="story" class="hidden">
+    <canvas id="story-cv" aria-hidden="true"></canvas>
+    <div class="card story-card" role="dialog" aria-modal="true" aria-labelledby="story-title" aria-live="polite">
+      <p class="story-kicker" id="story-kicker"></p>
+      <h2 id="story-title"></h2>
+      <p id="story-text"></p>
+      <div class="menu-actions story-actions"><button class="ghost" id="story-skip" data-t="skip"></button><button class="big" id="story-next"></button></div>
     </div>
   </div>
   <script type="module" src="pov/pov.js"></script>
