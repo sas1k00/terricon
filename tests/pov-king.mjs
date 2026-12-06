@@ -248,7 +248,7 @@ test('midnight still awards survival with a living King on the slope', () => {
   assert.equal(state.bell, true);
   assert.equal(state.mode, 'end');
   assert.equal(state.mice[0], king);
-  assert.equal(state.lives, 2); // hard: all 2 lives intact
+  assert.equal(state.lives, 3); // hard: all 3 lives intact
 });
 
 test('all twelve storybook figures draw, including equipment loss states', async () => {
