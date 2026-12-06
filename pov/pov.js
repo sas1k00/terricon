@@ -1016,12 +1016,12 @@ function startEnding(win) {
   S.banner = { text: tr(win ? 'win' : 'lose'), life: ENDING[win ? 'win' : 'loss'], max: ENDING[win ? 'win' : 'loss'], color: win ? '#ffd36b' : '#ff8a8a' };
   if (win) {
     for (const m of S.mice) {
-      if (m.dead) continue;
+      if (m.dead || m.type === 'K') continue; // the King is not swept away: the night was survived, not won against him
       S.flyers.push({ type: m.type, d: m.d, x: m.x, z: m.z, h: 0, vx: (Math.random() - 0.5) * 5, vz: 3 + Math.random() * 4, vh: 5 + Math.random() * 4,
         spin: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8), rot: 0, age: 0 });
       puff(m.x, m.z, 0.4, 8, '#ffffff');
     }
-    S.mice = []; S.shake = 10;
+    S.mice = S.mice.filter((m) => m.type === 'K' && !m.dead); S.shake = 10;
   } else {
     S.shake = 16; audio.sfx.crash();
   }
