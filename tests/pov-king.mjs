@@ -107,7 +107,7 @@ test('the King destroys walls and pays the original three-life penalty on a leak
   assert.equal(state.pieces.length, 0);
   king.z = 0.51;
   advance(1);
-  assert.equal(state.lives, 7);
+  assert.equal(state.lives, 2); // normal: 5 lives - 3 for the King
   assert.ok(!state.mice.includes(king));
 });
 
@@ -118,7 +118,7 @@ test('defeating the King awards the kill and cancels a pending summon', () => {
   assert.ok(!state.mice.includes(king));
   assert.equal(state.score, 300);
   assert.equal(state.kills, 1);
-  assert.equal(state.lives, 14);
+  assert.equal(state.lives, 7); // easy: all 7 lives intact
   assert.equal(state.mode, 'play');
   advance(40);
   assert.equal(state.mice.length, 0);
@@ -248,7 +248,7 @@ test('midnight still awards survival with a living King on the slope', () => {
   assert.equal(state.bell, true);
   assert.equal(state.mode, 'end');
   assert.equal(state.mice[0], king);
-  assert.equal(state.lives, 7);
+  assert.equal(state.lives, 2); // hard: all 2 lives intact
 });
 
 test('all twelve storybook figures draw, including equipment loss states', async () => {
